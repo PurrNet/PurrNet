@@ -1,3 +1,10 @@
+## [1.26.1-beta.1](https://github.com/PurrNet/PurrNet/compare/v1.26.0...v1.26.1-beta.1) (2026-11-29)
+
+
+### Bug Fixes
+
+* non-owned NetworkRigidbody copies can fall asleep once settled on the authority's pose ([2f363a6](https://github.com/PurrNet/PurrNet/commit/2f363a6a9d79155d94d42e20a7cc59cd949a734c))
+
 # [1.26.0](https://github.com/PurrNet/PurrNet/compare/v1.25.0...v1.26.0) (2026-11-27)
 
 
