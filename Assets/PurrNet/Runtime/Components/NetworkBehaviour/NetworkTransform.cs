@@ -19,6 +19,31 @@ namespace PurrNet
     {
         public static INetworkTransformPositionTransform defaultPositionTransform { get; set; }
 
+        public static float defaultPositionTolerance { get; set; } = DEFAULT_POSITION_TOLERANCE;
+
+        public static float defaultRotationTolerance { get; set; }
+
+        private float? _positionTolerance;
+        private float? _rotationTolerance;
+
+        public float positionTolerance
+        {
+            get => _positionTolerance ?? defaultPositionTolerance;
+            set => _positionTolerance = Mathf.Max(0f, value);
+        }
+
+        public float rotationTolerance
+        {
+            get => _rotationTolerance ?? defaultRotationTolerance;
+            set => _rotationTolerance = Mathf.Max(0f, value);
+        }
+
+        public void ResetTolerances()
+        {
+            _positionTolerance = null;
+            _rotationTolerance = null;
+        }
+
         [Header("What to Sync")]
         [Tooltip("Whether to sync the position of the transform. And if so, in what space.")]
         [SerializeField, PurrLock]
@@ -359,7 +384,8 @@ namespace PurrNet
         private Rigidbody2D _rb2d;
         private bool _hasRigidbody2D;
 #endif
-        private const float POSE_VECTOR_EPSILON_SQR = 1e-8f;
+        private const float DEFAULT_POSITION_TOLERANCE = 1e-4f;
+        private const float POSE_VECTOR_EPSILON_SQR = DEFAULT_POSITION_TOLERANCE * DEFAULT_POSITION_TOLERANCE;
 #if UNITY_PHYSICS_2D
         private const float RIGIDBODY_2D_ROTATION_EPSILON = 0.005f;
 #endif
@@ -954,8 +980,10 @@ namespace PurrNet
             var targetPosition = syncPosition ? ResolveNetworkPosePosition() : position;
             var targetRotation = syncRotation ? ResolveNetworkPoseRotation() : rotation;
 
+            float positionTolerance = this.positionTolerance;
             ApplyObserverRigidbodyPose(
-                _rb, syncPosition, targetPosition, syncRotation, targetRotation);
+                _rb, syncPosition, targetPosition, syncRotation, targetRotation,
+                positionTolerance * positionTolerance, rotationTolerance);
 
             if (_resting && !_rb.isKinematic)
                 _rb.Sleep();
@@ -963,20 +991,21 @@ namespace PurrNet
 
         internal static void ApplyObserverRigidbodyPose(
             Rigidbody body, bool applyPosition, Vector3 targetPosition,
-            bool applyRotation, Quaternion targetRotation)
+            bool applyRotation, Quaternion targetRotation,
+            float positionToleranceSqr = POSE_VECTOR_EPSILON_SQR, float rotationTolerance = 0f)
         {
             if (!body)
                 return;
 
             if (applyPosition)
             {
-                if ((body.position - targetPosition).sqrMagnitude > POSE_VECTOR_EPSILON_SQR)
+                if ((body.position - targetPosition).sqrMagnitude > positionToleranceSqr)
                     body.position = targetPosition;
             }
 
             if (applyRotation)
             {
-                if (HasRotationChanged(body.rotation, targetRotation))
+                if (HasRotationChanged(body.rotation, targetRotation, rotationTolerance))
                     body.rotation = targetRotation;
             }
 
@@ -1015,8 +1044,10 @@ namespace PurrNet
             var targetPosition = syncPosition ? ResolveNetworkPosePosition() : position;
             var targetRotation = syncRotation ? ResolveNetworkPoseRotation() : rotation;
 
+            float positionTolerance = this.positionTolerance;
             ApplyObserverRigidbodyPose(
-                _rb2d, syncPosition, targetPosition, syncRotation, targetRotation);
+                _rb2d, syncPosition, targetPosition, syncRotation, targetRotation,
+                positionTolerance * positionTolerance, rotationTolerance);
 
             if (_resting && _rb2d.bodyType == RigidbodyType2D.Dynamic)
                 _rb2d.Sleep();
@@ -1024,7 +1055,8 @@ namespace PurrNet
 
         private static void ApplyObserverRigidbodyPose(
             Rigidbody2D body, bool applyPosition, Vector3 targetPosition,
-            bool applyRotation, Quaternion targetRotation)
+            bool applyRotation, Quaternion targetRotation,
+            float positionToleranceSqr = POSE_VECTOR_EPSILON_SQR, float rotationTolerance = 0f)
         {
             if (!body)
                 return;
@@ -1032,7 +1064,7 @@ namespace PurrNet
             if (applyPosition)
             {
                 var worldPosition = new Vector2(targetPosition.x, targetPosition.y);
-                if ((body.position - worldPosition).sqrMagnitude > POSE_VECTOR_EPSILON_SQR)
+                if ((body.position - worldPosition).sqrMagnitude > positionToleranceSqr)
                     body.position = worldPosition;
             }
 
@@ -1040,7 +1072,7 @@ namespace PurrNet
             {
                 float worldRotation = targetRotation.eulerAngles.z;
                 if (Mathf.Abs(Mathf.DeltaAngle(body.rotation, worldRotation)) >
-                    RIGIDBODY_2D_ROTATION_EPSILON)
+                    Mathf.Max(rotationTolerance, RIGIDBODY_2D_ROTATION_EPSILON))
                     body.rotation = worldRotation;
             }
 
@@ -1235,6 +1267,9 @@ namespace PurrNet
 
             var worldPos = position;
             var worldRot = rotation;
+            float positionTolerance = this.positionTolerance;
+            float positionToleranceSqr = positionTolerance * positionTolerance;
+            float rotationTolerance = this.rotationTolerance;
             bool applyTransformPosition = false;
             bool applyTransformRotation = false;
 
@@ -1245,7 +1280,7 @@ namespace PurrNet
 #if UNITY_PHYSICS_3D
                 if (hasRigidbody)
                 {
-                    if ((_rb.position - worldPos).sqrMagnitude > POSE_VECTOR_EPSILON_SQR)
+                    if ((_rb.position - worldPos).sqrMagnitude > positionToleranceSqr)
                         _rb.position = worldPos;
                 }
 #endif
@@ -1253,12 +1288,12 @@ namespace PurrNet
                 if (hasRigidbody2D)
                 {
                     var worldPosition2D = new Vector2(worldPos.x, worldPos.y);
-                    if ((_rb2d.position - worldPosition2D).sqrMagnitude > POSE_VECTOR_EPSILON_SQR)
+                    if ((_rb2d.position - worldPosition2D).sqrMagnitude > positionToleranceSqr)
                         _rb2d.position = worldPosition2D;
                 }
 #endif
                 applyTransformPosition =
-                    (_trs.position - worldPos).sqrMagnitude > POSE_VECTOR_EPSILON_SQR;
+                    (_trs.position - worldPos).sqrMagnitude > positionToleranceSqr;
                 position = worldPos;
 #if UNITY_PHYSICS_3D || UNITY_PHYSICS_2D
                 CaptureNetworkPosePosition(in positionSample);
@@ -1271,7 +1306,7 @@ namespace PurrNet
 #if UNITY_PHYSICS_3D
                 if (hasRigidbody)
                 {
-                    if (HasRotationChanged(_rb.rotation, worldRot))
+                    if (HasRotationChanged(_rb.rotation, worldRot, rotationTolerance))
                         _rb.rotation = worldRot;
                 }
 #endif
@@ -1280,11 +1315,11 @@ namespace PurrNet
                 {
                     float worldRotation2D = worldRot.eulerAngles.z;
                     if (Mathf.Abs(Mathf.DeltaAngle(_rb2d.rotation, worldRotation2D)) >
-                        RIGIDBODY_2D_ROTATION_EPSILON)
+                        Mathf.Max(rotationTolerance, RIGIDBODY_2D_ROTATION_EPSILON))
                         _rb2d.rotation = worldRotation2D;
                 }
 #endif
-                applyTransformRotation = HasRotationChanged(_trs.rotation, worldRot);
+                applyTransformRotation = HasRotationChanged(_trs.rotation, worldRot, rotationTolerance);
                 rotation = worldRot;
 #if UNITY_PHYSICS_3D || UNITY_PHYSICS_2D
                 CaptureNetworkPoseRotation(worldRot);
@@ -1300,7 +1335,7 @@ namespace PurrNet
                 // frame, including while standing still. Move keeps those contacts alive.
                 _controller.Move(worldPos - _trs.position);
                 applyTransformPosition =
-                    (_trs.position - worldPos).sqrMagnitude > POSE_VECTOR_EPSILON_SQR;
+                    (_trs.position - worldPos).sqrMagnitude > positionToleranceSqr;
             }
             bool correctControllerPose = syncController && applyTransformPosition;
 #endif
@@ -1340,9 +1375,9 @@ namespace PurrNet
 #endif
         }
 
-        private static bool HasRotationChanged(Quaternion current, Quaternion target)
+        private static bool HasRotationChanged(Quaternion current, Quaternion target, float tolerance)
         {
-            return Quaternion.Angle(current, target) > 0f;
+            return Quaternion.Angle(current, target) > tolerance;
         }
 
         private NetworkTransformData GetCurrentTransformData()
