@@ -1,3 +1,10 @@
+## [1.26.1-beta.2](https://github.com/PurrNet/PurrNet/compare/v1.26.1-beta.1...v1.26.1-beta.2) (2026-11-30)
+
+
+### Bug Fixes
+
+* Network Transform tolerance threshold. ([133992c](https://github.com/PurrNet/PurrNet/commit/133992c9c0ed8e8efb0dede1d2f4ece8f9f2e798))
+
 ## [1.26.1-beta.1](https://github.com/PurrNet/PurrNet/compare/v1.26.0...v1.26.1-beta.1) (2026-11-29)
 
 
