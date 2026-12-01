@@ -1,3 +1,10 @@
+## [1.26.1-beta.3](https://github.com/PurrNet/PurrNet/compare/v1.26.1-beta.2...v1.26.1-beta.3) (2026-12-01)
+
+
+### Bug Fixes
+
+* Network Transform anchor skipping at low FPS ([afd7c74](https://github.com/PurrNet/PurrNet/commit/afd7c74b9964c432f55a2438def4abb09e70e93b))
+
 ## [1.26.1-beta.2](https://github.com/PurrNet/PurrNet/compare/v1.26.1-beta.1...v1.26.1-beta.2) (2026-11-30)
 
 
