@@ -4168,7 +4168,7 @@ namespace PurrNet.Modules
 
             // Catching up: only the frame's last tick sends; the earlier ones' states are
             // superseded within the same frame anyway.
-            if (_manager.tickModule.hasQueuedTicks)
+            if (_manager.tickModule.hasQueuedTicks && !NTUnreliable.IsAnchorTick(_currentTick))
                 return;
 
             int ntCount = _networkTransforms.Count;
