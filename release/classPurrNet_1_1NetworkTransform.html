@@ -111,6 +111,9 @@ Inheritance diagram for PurrNet.NetworkTransform:</div>
 <table class="memberdecls">
 <tr class="heading"><td colspan="2"><h2 class="groupheader"><a id="pub-methods" name="pub-methods"></a>
 Public Member Functions</h2></td></tr>
+<tr class="memitem:a08b71e8eb82885bca17eddd05d1ebfb0"><td class="memItemLeft" align="right" valign="top"><a id="a08b71e8eb82885bca17eddd05d1ebfb0" name="a08b71e8eb82885bca17eddd05d1ebfb0"></a>
+void&#160;</td><td class="memItemRight" valign="bottom"><b>ResetTolerances</b> ()</td></tr>
+<tr class="separator:a08b71e8eb82885bca17eddd05d1ebfb0"><td class="memSeparator" colspan="2">&#160;</td></tr>
 <tr class="memitem:a6e23dad683f3574435d7e20f3eb5b2ea"><td class="memItemLeft" align="right" valign="top"><a id="a6e23dad683f3574435d7e20f3eb5b2ea" name="a6e23dad683f3574435d7e20f3eb5b2ea"></a>
 void&#160;</td><td class="memItemRight" valign="bottom"><b>SetSyncStrategy</b> (<a class="el" href="classPurrNet_1_1NetworkTransformSyncStrategy.html">NetworkTransformSyncStrategy</a> strategy)</td></tr>
 <tr class="memdesc:a6e23dad683f3574435d7e20f3eb5b2ea"><td class="mdescLeft">&#160;</td><td class="mdescRight">Injects a custom sync strategy. Pass null to revert to the built-in default strategy. Call before spawning for full effect; when called on a spawned transform the new strategy applies immediately. Sharing one instance across transforms is safe as long as any strategy state is input-keyed memoization, as in the built-in strategies.  <br /></td></tr>
@@ -504,6 +507,18 @@ Properties</h2></td></tr>
 <tr class="memitem:ab8203eda118ac3b39968fab240ade0fb"><td class="memItemLeft" align="right" valign="top"><a id="ab8203eda118ac3b39968fab240ade0fb" name="ab8203eda118ac3b39968fab240ade0fb"></a>
 static <a class="el" href="interfacePurrNet_1_1INetworkTransformPositionTransform.html">INetworkTransformPositionTransform</a>&#160;</td><td class="memItemRight" valign="bottom"><b>defaultPositionTransform</b><code> [get, set]</code></td></tr>
 <tr class="separator:ab8203eda118ac3b39968fab240ade0fb"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:ab5b9883799d267a40671ff5ffe645fa2"><td class="memItemLeft" align="right" valign="top"><a id="ab5b9883799d267a40671ff5ffe645fa2" name="ab5b9883799d267a40671ff5ffe645fa2"></a>
+static float&#160;</td><td class="memItemRight" valign="bottom"><b>defaultPositionTolerance</b> = DEFAULT_POSITION_TOLERANCE<code> [get, set]</code></td></tr>
+<tr class="separator:ab5b9883799d267a40671ff5ffe645fa2"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a2b0682ffe5317f0c984ffee977c0411a"><td class="memItemLeft" align="right" valign="top"><a id="a2b0682ffe5317f0c984ffee977c0411a" name="a2b0682ffe5317f0c984ffee977c0411a"></a>
+static float&#160;</td><td class="memItemRight" valign="bottom"><b>defaultRotationTolerance</b><code> [get, set]</code></td></tr>
+<tr class="separator:a2b0682ffe5317f0c984ffee977c0411a"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:aecc5f9a4e7172f60f92ec8c129a94098"><td class="memItemLeft" align="right" valign="top"><a id="aecc5f9a4e7172f60f92ec8c129a94098" name="aecc5f9a4e7172f60f92ec8c129a94098"></a>
+float&#160;</td><td class="memItemRight" valign="bottom"><b>positionTolerance</b><code> [get, set]</code></td></tr>
+<tr class="separator:aecc5f9a4e7172f60f92ec8c129a94098"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a734af7e157b40392f7013555ca712cc2"><td class="memItemLeft" align="right" valign="top"><a id="a734af7e157b40392f7013555ca712cc2" name="a734af7e157b40392f7013555ca712cc2"></a>
+float&#160;</td><td class="memItemRight" valign="bottom"><b>rotationTolerance</b><code> [get, set]</code></td></tr>
+<tr class="separator:a734af7e157b40392f7013555ca712cc2"><td class="memSeparator" colspan="2">&#160;</td></tr>
 <tr class="memitem:a3990456c0f654fc3d68a36bdf41ca229"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="classPurrNet_1_1NetworkTransform.html#a3990456c0f654fc3d68a36bdf41ca229">syncParent</a><code> [get]</code></td></tr>
 <tr class="memdesc:a3990456c0f654fc3d68a36bdf41ca229"><td class="mdescLeft">&#160;</td><td class="mdescRight">Whether to sync the parent of the transform. Only works if the parent is a <a class="el" href="classPurrNet_1_1NetworkIdentity.html">NetworkIdentity</a>.   <a href="classPurrNet_1_1NetworkTransform.html#a3990456c0f654fc3d68a36bdf41ca229">More...</a><br /></td></tr>
 <tr class="separator:a3990456c0f654fc3d68a36bdf41ca229"><td class="memSeparator" colspan="2">&#160;</td></tr>
