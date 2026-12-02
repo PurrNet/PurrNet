@@ -1,6 +1,5 @@
 using System.Collections.Generic;
 using LiteNetLib;
-using PurrNet.Edgegap.Runtime;
 using PurrNet.Logging;
 using UnityEngine;
 
@@ -10,8 +9,6 @@ namespace PurrNet.Transports
     [DefaultExecutionOrder(-100)]
     public partial class UDPTransport : GenericTransport, ITransport, INetLogger, IHostMigrationPeerEndpointTransport
     {
-        [SerializeField] private AutomaticCloudSetups _automaticCloudSetups;
-
         [Header("Server Settings")]
         [Tooltip("The port which the server will start on, and clients connect.")]
         [SerializeField]
@@ -120,7 +117,6 @@ namespace PurrNet.Transports
         private void Awake()
         {
             NetDebug.Logger = this;
-            SetupCloud();
         }
 
         public bool SupportsChannel(Channel channel)
@@ -155,24 +151,6 @@ namespace PurrNet.Transports
         private static int GetRoundTripTime(NetPeer peer)
         {
             return peer != null && peer.HasRoundTripTime ? peer.RoundTripTime : -1;
-        }
-
-        private void SetupCloud()
-        {
-            if (_automaticCloudSetups == null)
-                return;
-
-            if (_automaticCloudSetups.adaptToEdgegap)
-            {
-                var arbitrium = EdgegapUtils.GetArbitrium();
-                if (arbitrium.TryGetPort("UDP", 0, out var port))
-                {
-                    _serverPort = (ushort)port;
-                    _address = "0.0.0.0";
-                    PurrLogger.Log($"Edgegap Auto-Setup: 0.0.0.0:{port}");
-                }
-                else PurrLogger.Log("Edgegap Auto-Setup: No UDP port");
-            }
         }
 
         private void OnEnable()

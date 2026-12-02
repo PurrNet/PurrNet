@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Net.Sockets;
 using System.Security.Authentication;
 using JamesFrowen.SimpleWeb;
-using PurrNet.Edgegap.Runtime;
 using PurrNet.Logging;
 using UnityEngine;
 
@@ -12,8 +11,6 @@ namespace PurrNet.Transports
     [AddComponentMenu("PurrNet/Transport/Web Transport")]
     public partial class WebTransport : GenericTransport, ITransport
     {
-        [SerializeField] private AutomaticCloudSetups _automaticCloudSetups;
-
         [Header("Server Settings")]
         [SerializeField] private ushort _serverPort = 5001;
         [SerializeField] private int _maxConnections = 100;
@@ -148,7 +145,6 @@ namespace PurrNet.Transports
 
             var timeoutMs = Mathf.RoundToInt(_timeoutInSeconds * 1000);
             _tcpConfig = new TcpConfig(noDelay: true, sendTimeout: timeoutMs, receiveTimeout: timeoutMs);
-            SetupCloud();
         }
 
         private void ConstructClient()
@@ -172,33 +168,6 @@ namespace PurrNet.Transports
             _client.onData -= OnClientReceivedData;
             _client.onError -= OnClientError;
             _client = null;
-        }
-
-        private void SetupCloud()
-        {
-            if (_automaticCloudSetups == null)
-                return;
-
-            if (_automaticCloudSetups.adaptToEdgegap)
-            {
-                var arbitrium = EdgegapUtils.GetArbitrium();
-                if (arbitrium.TryGetPort("WS", 0, out var port))
-                {
-                    _serverPort = (ushort)port;
-                    _address = "0.0.0.0";
-                    _enableSSL = false;
-                    PurrLogger.Log($"Edgegap Auto-Setup: 0.0.0.0:{port} ssl: false");
-                }
-                else if (arbitrium.TryGetPort("WSS", 0, out var sslport))
-                {
-                    _serverPort = (ushort)sslport;
-                    _address = "0.0.0.0";
-                    _enableSSL = true;
-
-                    PurrLogger.Log($"Edgegap Auto-Setup: 0.0.0.0:{sslport} ssl: true");
-                }
-                else PurrLogger.Log("Edgegap Auto-Setup: No WebSocket port");
-            }
         }
 
         public void RaiseDataReceived(Connection conn, ByteData data, bool asServer)
