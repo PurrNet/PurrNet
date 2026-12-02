@@ -1,3 +1,31 @@
+## [1.26.1-beta.4](https://github.com/PurrNet/PurrNet/compare/v1.26.1-beta.3...v1.26.1-beta.4) (2026-12-02)
+
+
+### Bug Fixes
+
+* Host view relay handling ([221ba44](https://github.com/PurrNet/PurrNet/commit/221ba44f7e10c8c7d1c42e3deaf5cf3c517bce46))
+
+## [1.26.1-beta.3](https://github.com/PurrNet/PurrNet/compare/v1.26.1-beta.2...v1.26.1-beta.3) (2026-12-01)
+
+
+### Bug Fixes
+
+* Network Transform anchor skipping at low FPS ([afd7c74](https://github.com/PurrNet/PurrNet/commit/afd7c74b9964c432f55a2438def4abb09e70e93b))
+
+## [1.26.1-beta.2](https://github.com/PurrNet/PurrNet/compare/v1.26.1-beta.1...v1.26.1-beta.2) (2026-11-30)
+
+
+### Bug Fixes
+
+* Network Transform tolerance threshold. ([133992c](https://github.com/PurrNet/PurrNet/commit/133992c9c0ed8e8efb0dede1d2f4ece8f9f2e798))
+
+## [1.26.1-beta.1](https://github.com/PurrNet/PurrNet/compare/v1.26.0...v1.26.1-beta.1) (2026-11-29)
+
+
+### Bug Fixes
+
+* non-owned NetworkRigidbody copies can fall asleep once settled on the authority's pose ([2f363a6](https://github.com/PurrNet/PurrNet/commit/2f363a6a9d79155d94d42e20a7cc59cd949a734c))
+
 # [1.26.0](https://github.com/PurrNet/PurrNet/compare/v1.25.0...v1.26.0) (2026-11-27)
 
 

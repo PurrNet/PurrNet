@@ -269,14 +269,13 @@ namespace PurrNet
                 var player = observers[i];
                 bool isLocalPlayer = player == cachedLocalPlayer;
 
-                if (signature.runLocally && isLocalPlayer)
+                if ((isLocalPlayer && (signature.runLocally || signature.excludeSender)) ||
+                    (signature.excludeOwner && player == cachedOwner))
+                {
+                    if (isLocalPlayer && isServer && networkManager.keepsHostView)
+                        players.Add(PlayerID.hostView);
                     continue;
-
-                if (signature.excludeSender && isLocalPlayer)
-                    continue;
-
-                if (signature.excludeOwner && player == cachedOwner)
-                    continue;
+                }
 
                 players.Add(player);
             }

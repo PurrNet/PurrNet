@@ -414,10 +414,7 @@ namespace PurrNet
             if (!hasBody)
                 return;
 
-            if (player == localPlayer)
-                return;
-
-            if (_ownerAuth && owner.HasValue && player == owner.Value)
+            if (!TryGetSendTarget(player, _ownerAuth, out var target))
                 return;
 
             var parentIdentity = GetSyncParentIdentity(out var isSoft);
@@ -450,7 +447,7 @@ namespace PurrNet
             if (!validatedServerAnchor && !ValidateOutgoingSnapshot(in stateData, "initial observer state"))
                 return;
 
-            SendInitialStateToObserver(player, stateData, GetCurrentSettings());
+            SendInitialStateToObserver(target, stateData, GetCurrentSettings());
         }
 
         protected override void OnDespawned()
@@ -804,6 +801,14 @@ namespace PurrNet
 
             var ctx = BuildCorrectionData(worldTargetPos, worldTargetRot, worldTargetLinVel, worldTargetAngVel, positionError, rotationError);
 
+            if (IsRestingAtSettledTarget(in ctx))
+            {
+                _lastCorrectionReason = "No (Settled)";
+                _stallSettledTimer = 0f;
+                _settleServoActive = false;
+                return;
+            }
+
             if (TryStallSnapRecovery(in ctx))
                 return;
 
@@ -893,6 +898,26 @@ namespace PurrNet
             }
 
             ApplySettleServo(in ctx, rotationRecovery);
+        }
+
+        private bool IsRestingAtSettledTarget(in RigidbodyCorrectionData ctx)
+        {
+            if (!CanApplyDynamicMotion())
+                return false;
+
+            if (_targetLinearVelocity.sqrMagnitude > SETTLED_LINEAR_SPEED_SQR
+                || _targetAngularVelocity.sqrMagnitude > SETTLED_ANGULAR_SPEED_SQR)
+                return false;
+
+            if ((GetLinearVelocity() - ctx.targetLinearVelocity).sqrMagnitude > SETTLED_LINEAR_SPEED_SQR
+                || (bodyAngularVelocity - ctx.targetAngularVelocity).sqrMagnitude > SETTLED_ANGULAR_SPEED_SQR)
+                return false;
+
+            if (ctx.positionError > Mathf.Max(_settledSnapPositionError * 0.25f, 0.001f))
+                return false;
+
+            bool rotationMatters = ctx.useKinematicRotation || _acceptableRotationError >= 0f;
+            return !rotationMatters || ctx.rotationError <= SETTLE_SERVO_ROTATION_EPSILON;
         }
 
         private float effectiveHardSnapAngle => _hardSnapAngle < 0f ? _hardSnapAngle : Mathf.Min(_hardSnapAngle, MAX_HARD_SNAP_ANGLE);

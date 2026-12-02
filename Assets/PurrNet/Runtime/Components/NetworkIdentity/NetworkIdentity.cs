@@ -454,6 +454,19 @@ namespace PurrNet
 
         public bool IsObserver(PlayerID player) => _observerSet.Contains(player);
 
+        internal bool TryGetSendTarget(PlayerID observer, bool skipOwner, out PlayerID target)
+        {
+            target = observer;
+
+            if (observer == localPlayer)
+            {
+                target = PlayerID.hostView;
+                return isServer && networkManager.keepsHostView;
+            }
+
+            return !skipOwner || observer != owner;
+        }
+
         internal bool IsObserverOrPending(PlayerID player) =>
             _observerSet.Contains(player) || _pendingObservers?.Contains(player) == true;
 

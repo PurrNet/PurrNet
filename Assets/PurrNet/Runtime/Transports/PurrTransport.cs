@@ -27,7 +27,8 @@ namespace PurrNet.Transports
             SERVER_AUTHENTICATION_FAILED = 4,
             SERVER_PIPE_AUTHENTICATED = 5,
             SERVER_NAT_INTRODUCE = 6,
-            SERVER_WEBRTC_SIGNAL = 7
+            SERVER_WEBRTC_SIGNAL = 7,
+            SERVER_HOST_VIEW = 8
         }
 
         enum HOST_PACKET_TYPE : byte
@@ -35,7 +36,8 @@ namespace PurrNet.Transports
             SEND_KEEPALIVE = 0,
             SEND_ONE = 1,
             KICK_PLAYER = 2,
-            WEBRTC_SIGNAL = 3
+            WEBRTC_SIGNAL = 3,
+            RECORD_ONE = 4
         }
 
         [Serializable, UsedImplicitly]
@@ -47,6 +49,7 @@ namespace PurrNet.Transports
             public bool webRtcP2P;
             public string build;
             public string tag;
+            public bool hostView;
         }
 
         /// <summary>
@@ -1010,6 +1013,9 @@ namespace PurrNet.Transports
                 case SERVER_PACKET_TYPE.SERVER_WEBRTC_SIGNAL:
                     HandleWebRtcSignal(data, true);
                     break;
+                case SERVER_PACKET_TYPE.SERVER_HOST_VIEW:
+                    _relayKeepsHostView = data.Count > 1 && data.Array[data.Offset + 1] != 0;
+                    break;
                 case SERVER_PACKET_TYPE.SERVER_NAT_INTRODUCE:
                 {
                     if (serverNatEnabled && data.Count > 1)
@@ -1183,7 +1189,8 @@ namespace PurrNet.Transports
                 clientSecret = _hostJoinInfo.secret,
                 webRtcP2P = webRtcP2PAvailable && hostUsesWebRtc,
                 build = SignInValue(relaySignInBuild),
-                tag = SignInValue(relaySignInTag)
+                tag = SignInValue(relaySignInTag),
+                hostView = true
             };
 
             string json = JsonUtility.ToJson(authenticate);
@@ -1214,7 +1221,8 @@ namespace PurrNet.Transports
                 nat = serverNatEnabled,
                 webRtcP2P = webRtcP2PAvailable,
                 build = SignInValue(relaySignInBuild),
-                tag = SignInValue(relaySignInTag)
+                tag = SignInValue(relaySignInTag),
+                hostView = true
             };
 
             string json = JsonUtility.ToJson(authenticate);
@@ -1444,6 +1452,7 @@ namespace PurrNet.Transports
 
             _server = null;
             _relayServerPeer = null;
+            _relayKeepsHostView = false;
             _p2pPeersByConnId.Clear();
             _connIdByP2pPeer.Clear();
             _serverPunches.Clear();
@@ -1630,6 +1639,29 @@ namespace PurrNet.Transports
             }
             else _server.Send(data.segment, (byte)UDPTransport.ToDeliveryMethod(method));
             RaiseDataSent(target, data, true);
+        }
+
+        private bool _relayKeepsHostView;
+
+        internal bool relayKeepsHostView => _relayKeepsHostView && listenerState == ConnectionState.Connected;
+
+        internal void SendForRelayToKeep(Connection target, ByteData odata, Channel method)
+        {
+            if (!relayKeepsHostView || !target.isValid)
+                return;
+
+            _packer.ResetPositionAndMode(false);
+
+            Packer<byte>.Write(_packer, (byte)HOST_PACKET_TYPE.RECORD_ONE);
+            Packer<int>.Write(_packer, target.connectionId);
+            Packer<byte>.Write(_packer, (byte)UDPTransport.ToDeliveryMethod(method));
+            _packer.WriteBytes(odata);
+
+            var data = _packer.ToByteData();
+
+            if (_isUsingUDP)
+                _relayServerPeer?.Send(data.data, data.offset, data.length, DeliveryMethod.ReliableOrdered);
+            else _server?.Send(data.segment, (byte)DeliveryMethod.ReliableOrdered);
         }
 
         public void SendToServer(ByteData data, Channel method = Channel.ReliableOrdered)

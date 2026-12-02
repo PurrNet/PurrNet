@@ -3119,7 +3119,12 @@ namespace PurrNet.Modules
 
             // dont send despawn packet to the local player
             if (player == _manager.localPlayer)
-                return;
+            {
+                if (!_playersManager.keepsHostView)
+                    return;
+
+                player = PlayerID.hostView;
+            }
 
             var packet = new DespawnPacket
             {
@@ -4301,6 +4306,10 @@ namespace PurrNet.Modules
 
         private void CatchupClient(PlayerID playerId)
         {
+            HashSet<NetworkIdentity> hostViewRoots = null;
+            if (_playersManager.keepsHostView)
+                hostViewRoots = HashSetPool<NetworkIdentity>.Instantiate();
+
             for (var i = 0; i < _spawnedIdentities.Count; i++)
             {
                 var identity = _spawnedIdentities[i];
@@ -4333,7 +4342,53 @@ namespace PurrNet.Modules
 
                 identity.TriggerSpawnEvent(false);
                 onIdentityAdded?.Invoke(identity);
+
+                if (hostViewRoots != null)
+                {
+                    var root = identity.GetRootIdentity();
+                    if (root)
+                        hostViewRoots.Add(root);
+                }
             }
+
+            if (hostViewRoots == null)
+                return;
+
+            foreach (var root in hostViewRoots)
+            {
+                if (root)
+                    SpawnForHostView(playerId, root);
+            }
+
+            HashSetPool<NetworkIdentity>.Destroy(hostViewRoots);
+
+            if (!_spawnPackets.Remove(PlayerID.hostView, out var batch))
+                return;
+
+            try
+            {
+                _playersManager.Send(PlayerID.hostView, batch);
+
+                for (var i = 0; i < batch.spawnPackets.Count; i++)
+                    _toCompleteNextFrame.Add(batch.spawnPackets[i].packetIdx);
+            }
+            catch (Exception e)
+            {
+                Debug.LogException(e);
+            }
+            finally
+            {
+                batch.Dispose();
+            }
+        }
+
+        private void SpawnForHostView(PlayerID observer, NetworkIdentity root)
+        {
+            var children = ListPool<NetworkIdentity>.Instantiate();
+
+            if (HierarchyPool.TryGetPrototype(root.transform, observer, children, out var prototype))
+                SendSpawnPacket(PlayerID.hostView, prototype, children, true);
+            else ListPool<NetworkIdentity>.Destroy(children);
         }
 
         private bool IsServerHost()

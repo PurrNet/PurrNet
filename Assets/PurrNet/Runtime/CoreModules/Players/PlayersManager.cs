@@ -146,6 +146,9 @@ namespace PurrNet.Modules
             if (_playerToConnection.TryGetValue(player, out var p))
                 return _networkManager.rawTransport.GetMTU(p, channel, true);
 
+            if (player == PlayerID.hostView)
+                return ushort.MaxValue;
+
             return 500;
         }
 
@@ -220,6 +223,18 @@ namespace PurrNet.Modules
         public void SendToServer<T>(T data, Channel method = Channel.ReliableOrdered,
             MTUExceededBehaviour? mtuOverride = null)
             => _playerBroadcaster.SendToServer(data, method, mtuOverride);
+
+        internal bool keepsHostView => _playerBroadcaster != null && _playerBroadcaster.keepsHostView;
+
+        internal void SendToHostView<T>(T data, Channel method = Channel.ReliableOrdered)
+            => _playerBroadcaster.SendToHostView(data, method);
+
+        internal bool TryGetHostViewConnection(out Connection conn)
+        {
+            var local = _networkManager.localPlayer;
+            conn = default;
+            return !local.isServer && TryGetConnection(local, out conn);
+        }
 
         public void SendToAll<T>(T data, Channel method = Channel.ReliableOrdered,
             MTUExceededBehaviour? mtuOverride = null)

@@ -37,17 +37,15 @@ namespace PurrNet
         protected override void OnObserverAdded(PlayerID player, bool isSpawner)
         {
             // The host shares the server animator, so its snapshot could overwrite newer owner updates.
-            var isLocalHost = isServer && networkManager.localPlayer == player;
-
-            if (isSpawner || isLocalHost)
+            if (isSpawner || !TryGetSendTarget(player, false, out var target))
             {
                 return;
             }
 
             using var data = NetAnimatorActionBatch.CreateReconcile(
                 _dontSyncHashes, _animator, false, _boolValues, _floatValues, _intValues);
-            ReconcileState(player, data);
-            _reconcilePlayers.Add(player);
+            ReconcileState(target, data);
+            _reconcilePlayers.Add(target);
 
             if (_animator && !_animator.isActiveAndEnabled)
                 _needsStateReconcile = true;

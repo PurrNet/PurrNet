@@ -114,6 +114,7 @@ namespace PurrNet.Modules
             _sendStreams.Clear();
             _streamPlayers.Clear();
             _recvStreams.Clear();
+            _hostViewSeqs.Clear();
         }
 
         private void OnPlayerUnloadedScene(PlayerID player, SceneID scene, bool asServer)
@@ -129,6 +130,13 @@ namespace PurrNet.Modules
                 return;
             }
 
+            ReleaseSendStream(player);
+            if (_recvStreams.Remove(player, out var recv))
+                NTUnreliable.Release(recv.ring);
+        }
+
+        private void ReleaseSendStream(PlayerID player)
+        {
             if (_sendStreams.TryGetValue(player, out var leaving))
             {
                 if (leaving.leader == _global && _global != null)
@@ -149,8 +157,57 @@ namespace PurrNet.Modules
                 send.ReleaseAdaptive();
                 send.ReleaseDeferred();
             }
-            if (_recvStreams.Remove(player, out var recv))
-                NTUnreliable.Release(recv.ring);
+        }
+
+        private bool _hostView;
+        private PlayerID _hostViewPlayer;
+        private readonly List<ushort> _hostViewSeqs = new();
+
+        private void RefreshHostView()
+        {
+            bool keeps = _broadcaster.keepsHostView &&
+                         _manager.TryGetModule<PlayersManager>(false, out var players) &&
+                         players.localPlayerId.HasValue;
+
+            if (keeps == _hostView)
+                return;
+
+            _hostView = keeps;
+
+            if (keeps)
+            {
+                _hostViewPlayer = _manager.localPlayer;
+                return;
+            }
+
+            ReleaseSendStream(_hostViewPlayer);
+            _hostViewSeqs.Clear();
+        }
+
+        private void SendDelta(PlayerID player, NetworkTransformUnreliableDelta delta, ushort seq)
+        {
+            if (_hostView && player == _hostViewPlayer)
+            {
+                _broadcaster.SendToHostView(delta, Channel.Unreliable);
+                _hostViewSeqs.Add(seq);
+                return;
+            }
+
+            _broadcaster.Send(player, delta, Channel.Unreliable);
+        }
+
+        private void AckHostView()
+        {
+            if (_hostViewSeqs.Count == 0)
+                return;
+
+            if (_hostView && _sendStreams.TryGetValue(_hostViewPlayer, out var stream))
+            {
+                for (var i = 0; i < _hostViewSeqs.Count; i++)
+                    ProcessAck(stream, _hostViewSeqs[i], 0);
+            }
+
+            _hostViewSeqs.Clear();
         }
 
         private bool IsLive(NetworkTransform nt) => nt is not null && nt.GetNTIndex(_asServer) >= 0;
@@ -1320,6 +1377,9 @@ namespace PurrNet.Modules
 
         private PlayerID GetLocalPlayer()
         {
+            if (_hostView)
+                return PlayerID.Server;
+
             if (_manager.TryGetModule<PlayersManager>(false, out var _players))
                 return _players.localPlayerId.GetValueOrDefault();
             return PlayerID.Server;
@@ -1807,7 +1867,7 @@ namespace PurrNet.Modules
                 };
             }
 
-            _broadcaster.Send(player, delta, Channel.Unreliable);
+            SendDelta(player, delta, seq);
         }
 
         private static List<NetworkID> CopyExcluded(List<NetworkID> excluded)
@@ -2545,7 +2605,7 @@ namespace PurrNet.Modules
                 repair = true,
                 packet = new ByteData(repair.bytes, 0, repair.length)
             };
-            _broadcaster.Send(player, delta, Channel.Unreliable);
+            SendDelta(player, delta, seq);
             return true;
         }
         private readonly List<int> _globalForced = new();
@@ -4158,6 +4218,9 @@ namespace PurrNet.Modules
         {
             using var _ = _postFixedUpdateMarker.Auto();
 
+            if (_asServer)
+                RefreshHostView();
+
             var localPlayer = GetLocalPlayer();
             uint localTick = _manager.tickModule.localTick;
             _currentTick = (ushort)localTick;
@@ -4168,7 +4231,7 @@ namespace PurrNet.Modules
 
             // Catching up: only the frame's last tick sends; the earlier ones' states are
             // superseded within the same frame anyway.
-            if (_manager.tickModule.hasQueuedTicks)
+            if (_manager.tickModule.hasQueuedTicks && !NTUnreliable.IsAnchorTick(_currentTick))
                 return;
 
             int ntCount = _networkTransforms.Count;
@@ -4257,6 +4320,7 @@ namespace PurrNet.Modules
                 ReleaseShareGroups();
             }
 
+            AckHostView();
             FlushAcks();
 
         }
