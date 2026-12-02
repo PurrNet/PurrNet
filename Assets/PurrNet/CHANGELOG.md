@@ -1,3 +1,10 @@
+## [1.26.1-beta.4](https://github.com/PurrNet/PurrNet/compare/v1.26.1-beta.3...v1.26.1-beta.4) (2026-12-02)
+
+
+### Bug Fixes
+
+* Host view relay handling ([221ba44](https://github.com/PurrNet/PurrNet/commit/221ba44f7e10c8c7d1c42e3deaf5cf3c517bce46))
+
 ## [1.26.1-beta.3](https://github.com/PurrNet/PurrNet/compare/v1.26.1-beta.2...v1.26.1-beta.3) (2026-12-01)
 
 
