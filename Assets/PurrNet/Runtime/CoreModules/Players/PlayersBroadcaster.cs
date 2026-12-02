@@ -172,8 +172,25 @@ namespace PurrNet
             if (player.isBot)
                 return;
 
+            if (player == PlayerID.hostView)
+            {
+                _broadcastModule.SendToHostView(data, method, _playersManager);
+                return;
+            }
+
             if (_playersManager.TryGetConnection(player, out var conn))
                 _broadcastModule.Send(conn, data, method, mtuOverride);
+        }
+
+        internal bool keepsHostView => _broadcastModule.keepsHostView;
+
+        internal void SendToHostView<T>(T data, Channel method = Channel.ReliableOrdered)
+        {
+            if (!_broadcastModule.keepsHostView || !_playersManager.TryGetHostViewConnection(out var conn))
+                return;
+
+            BeforeSend(method);
+            _broadcastModule.SendToHostView(conn, data, method);
         }
 
         public void Send<T>(IEnumerable<PlayerID> players, T data, Channel method = Channel.ReliableOrdered,
@@ -182,16 +199,23 @@ namespace PurrNet
             BeforeSend(method);
             _connections.Clear();
 
+            bool toHostView = false;
+
             foreach (var player in players)
             {
                 if (player.isBot)
                     continue;
 
-                if (_playersManager.TryGetConnection(player, out var conn))
+                if (player == PlayerID.hostView)
+                    toHostView = true;
+                else if (_playersManager.TryGetConnection(player, out var conn))
                     _connections.Add(conn);
             }
 
             _broadcastModule.Send(_connections, data, method, mtuOverride);
+
+            if (toHostView)
+                _broadcastModule.SendToHostView(data, method, _playersManager);
         }
 
         public void Send<T>(IReadOnlyList<PlayerID> players, T data, Channel method = Channel.ReliableOrdered,
@@ -200,17 +224,24 @@ namespace PurrNet
             BeforeSend(method);
             _connections.Clear();
 
+            bool toHostView = false;
+
             for (var index = 0; index < players.Count; index++)
             {
                 var player = players[index];
                 if (player.isBot)
                     continue;
 
-                if (_playersManager.TryGetConnection(player, out var conn))
+                if (player == PlayerID.hostView)
+                    toHostView = true;
+                else if (_playersManager.TryGetConnection(player, out var conn))
                     _connections.Add(conn);
             }
 
             _broadcastModule.Send(_connections, data, method, mtuOverride);
+
+            if (toHostView)
+                _broadcastModule.SendToHostView(data, method, _playersManager);
         }
 
         public void Send<T>(IList<PlayerID> players, T data, Channel method = Channel.ReliableOrdered,
@@ -219,17 +250,24 @@ namespace PurrNet
             BeforeSend(method);
             _connections.Clear();
 
+            bool toHostView = false;
+
             for (var index = 0; index < players.Count; index++)
             {
                 var player = players[index];
                 if (player.isBot)
                     continue;
 
-                if (_playersManager.TryGetConnection(player, out var conn))
+                if (player == PlayerID.hostView)
+                    toHostView = true;
+                else if (_playersManager.TryGetConnection(player, out var conn))
                     _connections.Add(conn);
             }
 
             _broadcastModule.Send(_connections, data, method, mtuOverride);
+
+            if (toHostView)
+                _broadcastModule.SendToHostView(data, method, _playersManager);
         }
 
         public void SendToAll<T>(T data, Channel method = Channel.ReliableOrdered,

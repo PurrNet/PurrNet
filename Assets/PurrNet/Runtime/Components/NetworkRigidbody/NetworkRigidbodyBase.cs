@@ -414,10 +414,7 @@ namespace PurrNet
             if (!hasBody)
                 return;
 
-            if (player == localPlayer)
-                return;
-
-            if (_ownerAuth && owner.HasValue && player == owner.Value)
+            if (!TryGetSendTarget(player, _ownerAuth, out var target))
                 return;
 
             var parentIdentity = GetSyncParentIdentity(out var isSoft);
@@ -450,7 +447,7 @@ namespace PurrNet
             if (!validatedServerAnchor && !ValidateOutgoingSnapshot(in stateData, "initial observer state"))
                 return;
 
-            SendInitialStateToObserver(player, stateData, GetCurrentSettings());
+            SendInitialStateToObserver(target, stateData, GetCurrentSettings());
         }
 
         protected override void OnDespawned()

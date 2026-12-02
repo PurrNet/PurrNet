@@ -1061,6 +1061,8 @@ namespace PurrNet
 
         public bool isLocalPlayerReady => _clientPlayersManager?.localPlayerId.HasValue == true;
 
+        internal bool keepsHostView => _serverPlayersManager != null && _serverPlayersManager.keepsHostView;
+
         public AuthenticationLayer authenticator
         {
             get { return _authenticator; }

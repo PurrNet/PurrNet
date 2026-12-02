@@ -375,8 +375,16 @@ namespace PurrNet.Modules
         private void Send(PlayerID player, Size count, BitData payload, Channel channel,
             MTUExceededBehaviour? mtuOverride = null)
         {
+            if (player == PlayerID.hostView)
+            {
+                SendToHostView(count, payload, channel);
+                return;
+            }
+
             if (deliverLocally != null && isLocalClient != null && isLocalClient(player))
             {
+                SendToHostView(count, payload, channel);
+
                 // The pending buffer is reused right after this call, so the local copy owns its bits.
                 var copy = payload.Duplicate();
                 copy.packer?.ResetMode(true);
@@ -417,6 +425,36 @@ namespace PurrNet.Modules
 #else
             _playersManager.Send(player, data, channel, mtuOverride);
 #endif
+        }
+
+        private bool keepsHostView => isLocalClient != null && _playersManager != null && _playersManager.keepsHostView;
+
+        private void SendToHostView(Size count, BitData payload, Channel channel)
+        {
+            if (!keepsHostView)
+                return;
+
+            if (_sendAsImmediate)
+                _playersManager.SendToHostView(new ImmediateRPCBatchPacket { count = count, data = payload }, channel);
+            else _playersManager.SendToHostView(new RPCBatchPacket { count = count, data = payload }, channel);
+        }
+
+        private void QueueForHostView(IReadOnlyList<PlayerID> targets, in ObserverFilter filter,
+            in UnionRPCHeader header, in BitData content, Channel channel, MTUBehaviour mtuOverride)
+        {
+            for (var i = 0; i < targets.Count; i++)
+            {
+                var target = targets[i];
+                if (!isLocalClient(target))
+                    continue;
+
+                bool isSkipped = (filter.hasSkipA && target == filter.skipA) ||
+                                 (filter.hasSkipB && target == filter.skipB);
+
+                if (isSkipped && (!filter.hasOnly || target == filter.only))
+                    QueueDirect(PlayerID.hostView, header, content, channel, mtuOverride);
+                return;
+            }
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -1092,6 +1130,9 @@ namespace PurrNet.Modules
             _queueMultiMarker.Begin();
 
             bool hasFilter = filter.hasSkipA || filter.hasSkipB || filter.hasOnly;
+
+            if (hasFilter && keepsHostView)
+                QueueForHostView(targets, filter, header, content, channel, mtuOverride);
 
             if (!hasFilter && TryQueueSameTargets(targets, header, content, channel))
             {

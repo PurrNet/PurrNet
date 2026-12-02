@@ -658,11 +658,11 @@ namespace PurrNet
             {
                 var state = currentState;
 
-                if (newOwner.HasValue && newOwner != localPlayer)
-                    SendLatestState(newOwner.Value, state, false, _sendGen);
+                if (newOwner.HasValue && TryGetSendTarget(newOwner.Value, false, out var newTarget))
+                    SendLatestState(newTarget, state, false, _sendGen);
 
-                if (oldOwner.HasValue && newOwner != oldOwner && oldOwner != localPlayer)
-                    SendLatestState(oldOwner.Value, state, false, _sendGen);
+                if (oldOwner.HasValue && newOwner != oldOwner && TryGetSendTarget(oldOwner.Value, false, out var oldTarget))
+                    SendLatestState(oldTarget, state, false, _sendGen);
             }
             else if (newOwner == localPlayer && !isServer)
             {
@@ -743,10 +743,8 @@ namespace PurrNet
             var targets = ListPool<PlayerID>.Instantiate();
             for (int i = 0; i < players.Count; i++)
             {
-                var player = players[i];
-                if (player == localPlayer || (_ownerAuth && player == owner))
-                    continue;
-                targets.Add(player);
+                if (TryGetSendTarget(players[i], _ownerAuth, out var target))
+                    targets.Add(target);
             }
 
             if (targets.Count == 1)
@@ -800,12 +798,12 @@ namespace PurrNet
         /// </summary>
         public void ForceSync(PlayerID target)
         {
-            if (target == localPlayer)
+            if (!TryGetSendTarget(target, false, out var sendTarget))
                 return;
 
             BumpSendGen(target);
             RefreshCurrentState();
-            SendLatestState(target, currentState, true, _sendGen);
+            SendLatestState(sendTarget, currentState, true, _sendGen);
         }
 
         /// <summary>
@@ -824,16 +822,11 @@ namespace PurrNet
             if (isServer)
             {
                 int obCount = observers.Count;
-                var localP = localPlayer;
 
                 for (var i = 0; i < obCount; i++)
                 {
-                    var observer = observers[i];
-
-                    if ((_ownerAuth && owner == observer) || observer == localP)
-                        continue;
-
-                    SendLatestState(observer, state, true, _sendGen);
+                    if (TryGetSendTarget(observers[i], _ownerAuth, out var target))
+                        SendLatestState(target, state, true, _sendGen);
                 }
             }
             else
@@ -858,16 +851,11 @@ namespace PurrNet
             ApplyLerpedPosition();
 
             int obCount = observers.Count;
-            var localP = localPlayer;
 
             for (var i = 0; i < obCount; i++)
             {
-                var observer = observers[i];
-
-                if (owner == observer || observer == localP)
-                    continue;
-
-                SendLatestState(observer, state, true, _sendGen);
+                if (TryGetSendTarget(observers[i], true, out var target))
+                    SendLatestState(target, state, true, _sendGen);
             }
         }
 

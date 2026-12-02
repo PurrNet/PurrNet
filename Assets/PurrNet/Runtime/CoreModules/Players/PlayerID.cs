@@ -23,6 +23,8 @@ namespace PurrNet
 
         public static readonly PlayerID Server = new PlayerID(0, false);
 
+        internal static readonly PlayerID hostView = new PlayerID(ulong.MaxValue, false);
+
         public bool isServer => _id == 0;
 
         public PlayerID(PackedULong id, bool isBot)

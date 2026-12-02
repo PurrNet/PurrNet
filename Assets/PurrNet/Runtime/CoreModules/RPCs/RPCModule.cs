@@ -1096,11 +1096,12 @@ namespace PurrNet.Modules
                 var player = all[i];
                 bool isLocalPlayer = player == nm.localPlayer;
 
-                if (signature.runLocally && isLocalPlayer)
+                if (isLocalPlayer && (signature.runLocally || signature.excludeSender))
+                {
+                    if (nm.isServer && nm.keepsHostView)
+                        players.Add(PlayerID.hostView);
                     continue;
-
-                if (signature.excludeSender && isLocalPlayer)
-                    continue;
+                }
 
                 players.Add(player);
             }

@@ -30,6 +30,7 @@ namespace PurrNet.Modules
         static readonly FragmentationLayer.FragmentCallback<FragmentSendState> _sendFragment = SendFragment;
 
         private readonly ITransport _transport;
+        private readonly PurrTransport _relayTransport;
         private readonly INetworkManager _networkManager;
         private readonly FragmentationLayer _fragmentation = new FragmentationLayer();
 
@@ -74,6 +75,7 @@ namespace PurrNet.Modules
         public BroadcastModule(INetworkManager manager, bool asServer)
         {
             _transport = manager.rawTransport;
+            _relayTransport = _transport as PurrTransport;
             _networkManager = manager;
             _asServer = asServer;
             _fragmentation.onMessageDropped = OnFragmentedMessageDropped;
@@ -421,6 +423,28 @@ namespace PurrNet.Modules
 
             for (var i = 0; i < conn.Count; i++)
                 OnSent<T>(conn[i]);
+        }
+
+        internal bool keepsHostView => _asServer && _relayTransport && _relayTransport.relayKeepsHostView;
+
+        internal void SendToHostView<T>(T data, Channel method, PlayersManager players)
+        {
+            if (keepsHostView && players.TryGetHostViewConnection(out var conn))
+                SendToHostView(conn, data, method);
+        }
+
+        internal void SendToHostView<T>(Connection conn, T data, Channel method = Channel.ReliableOrdered)
+        {
+            if (!keepsHostView)
+                return;
+
+            try
+            {
+                _relayTransport.SendForRelayToKeep(conn, GetData(data), method);
+            }
+            catch
+            {
+            }
         }
 
         public void SendToServer<T>(T data, Channel method = Channel.ReliableOrdered,

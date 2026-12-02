@@ -278,12 +278,9 @@ namespace PurrNet
             if (asServer)
             {
                 bool checkOwner = _ownerAuth && _cachedConnectedOwner;
-                var localPlayerCached = localPlayer;
                 for (var i = 0; i < observers.Count; i++)
                 {
-                    var observer = observers[i];
-
-                    if ((checkOwner && observer == owner) || observer == localPlayerCached)
+                    if (!TryGetSendTarget(observers[i], checkOwner, out var observer))
                         continue;
 
                     int mtu = networkManager.GetMTU(observer, Channel.Unreliable, true) -

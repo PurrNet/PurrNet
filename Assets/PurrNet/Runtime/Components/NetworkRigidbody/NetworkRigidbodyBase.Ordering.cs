@@ -244,13 +244,13 @@ namespace PurrNet
 
             SyncReliableState(anchor);
 
-            if (primaryTarget.HasValue && primaryTarget != localPlayer)
-                SendHandoffState(primaryTarget.Value, anchor);
+            if (primaryTarget.HasValue && TryGetSendTarget(primaryTarget.Value, false, out var primary))
+                SendHandoffState(primary, anchor);
 
             if (secondaryTarget.HasValue &&
                 secondaryTarget != primaryTarget &&
-                secondaryTarget != localPlayer)
-                SendHandoffState(secondaryTarget.Value, anchor);
+                TryGetSendTarget(secondaryTarget.Value, false, out var secondary))
+                SendHandoffState(secondary, anchor);
         }
     }
 

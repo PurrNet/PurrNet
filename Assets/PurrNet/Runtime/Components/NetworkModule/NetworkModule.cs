@@ -320,7 +320,11 @@ namespace PurrNet
             }
 
             if (signature.runLocally && cachedOwner.Value == networkManager.localPlayer)
+            {
+                if (isServer && networkManager.keepsHostView)
+                    players.Add(PlayerID.hostView);
                 return players;
+            }
 
             var all = parent.observers;
 
