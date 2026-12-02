@@ -1,3 +1,10 @@
+## [1.26.2-beta.1](https://github.com/PurrNet/PurrNet/compare/v1.26.1...v1.26.2-beta.1) (2026-12-02)
+
+
+### Bug Fixes
+
+* Strip edgegap ([b253464](https://github.com/PurrNet/PurrNet/commit/b25346499af524e90c1f641388b7f4f7021687ea))
+
 ## [1.26.1](https://github.com/PurrNet/PurrNet/compare/v1.26.0...v1.26.1) (2026-12-02)
 
 
