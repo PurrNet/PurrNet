@@ -414,6 +414,18 @@ namespace PurrNet
             return _defaultSceneRules.sceneCleanupModeOnDisconnect;
         }
 
+        /// <summary>
+        /// Sets what happens to scenes when a manager on these rules disconnects. The disconnect cleanup reads
+        /// it each time it runs, so it also applies to a cleanup already under way.
+        /// This changes the rules themselves, for every manager using them (and the asset, in the editor):
+        /// to change one manager only, set it on a copy (<c>Instantiate(rules)</c>) and give the manager that
+        /// copy with <see cref="NetworkManager.SetNetworkRules"/>.
+        /// </summary>
+        public void SetSceneCleanupModeOnDisconnect(SceneCleanupMode mode)
+        {
+            _defaultSceneRules.sceneCleanupModeOnDisconnect = mode;
+        }
+
         public bool ShouldAlwaysIncludeDontDestroyOnLoadScene()
         {
             return _defaultSceneRules.alwaysIncludeDontDestroyOnLoadScene;
