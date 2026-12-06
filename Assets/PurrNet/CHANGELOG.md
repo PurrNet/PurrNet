@@ -1,3 +1,10 @@
+## [1.26.2-beta.3](https://github.com/PurrNet/PurrNet/compare/v1.26.2-beta.2...v1.26.2-beta.3) (2026-12-06)
+
+
+### Bug Fixes
+
+* don't log when a Steam peer has already closed the connection ([ab03342](https://github.com/PurrNet/PurrNet/commit/ab0334253b3561c448506aa13c9bf07a3c3ec884))
+
 ## [1.26.2-beta.2](https://github.com/PurrNet/PurrNet/compare/v1.26.2-beta.1...v1.26.2-beta.2) (2026-12-06)
 
 
