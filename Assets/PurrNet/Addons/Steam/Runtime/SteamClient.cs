@@ -281,7 +281,12 @@ namespace PurrNet.Steam
         private void FailSend(string reason)
         {
             var status = SteamConnectionStatus.Describe(sockets, _connection, out bool peerGone, out var state);
-            if (peerGone || _sendQueue != null && _sendQueue.peerClosed)
+            if (SteamConnectionStatus.PeerLeft(state))
+            {
+                // The server closed the connection and Steam has not posted the ClosedByPeer callback yet; this
+                // tick's sends still went to it. Handle it as that callback would, without logging.
+            }
+            else if (peerGone || _sendQueue != null && _sendQueue.peerClosed)
                 PurrLogger.Log($"Disconnecting Steam client: {reason} ({status})");
             else
                 PurrLogger.LogError($"Disconnecting Steam client: {reason} ({status})");
