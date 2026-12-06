@@ -171,6 +171,10 @@ bool&#160;</td><td class="memItemRight" valign="bottom"><b>ShouldCleanupScenesOn
 <tr class="memitem:a712d67a56e79c61f290b2d106d2702ec"><td class="memItemLeft" align="right" valign="top"><a id="a712d67a56e79c61f290b2d106d2702ec" name="a712d67a56e79c61f290b2d106d2702ec"></a>
 SceneCleanupMode&#160;</td><td class="memItemRight" valign="bottom"><b>SceneCleanupModeOnDisconnect</b> ()</td></tr>
 <tr class="separator:a712d67a56e79c61f290b2d106d2702ec"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a856d89b23ac1da3dcc8b0065cbbba750"><td class="memItemLeft" align="right" valign="top"><a id="a856d89b23ac1da3dcc8b0065cbbba750" name="a856d89b23ac1da3dcc8b0065cbbba750"></a>
+void&#160;</td><td class="memItemRight" valign="bottom"><b>SetSceneCleanupModeOnDisconnect</b> (SceneCleanupMode mode)</td></tr>
+<tr class="memdesc:a856d89b23ac1da3dcc8b0065cbbba750"><td class="mdescLeft">&#160;</td><td class="mdescRight">Sets what happens to scenes when a manager on these rules disconnects. The disconnect cleanup reads it each time it runs, so it also applies to a cleanup already under way. This changes the rules themselves, for every manager using them (and the asset, in the editor): to change one manager only, set it on a copy (<code>Instantiate(rules)</code>) and give the manager that copy with <a class="el" href="classPurrNet_1_1NetworkManager.html#a34cb58a1aee2ed9816c4ab3fdb7aac4c" title="Overrides the manager&#39;s NetworkRules asset. Must be called while the manager is offline; runtime rule...">NetworkManager.SetNetworkRules</a>.  <br /></td></tr>
+<tr class="separator:a856d89b23ac1da3dcc8b0065cbbba750"><td class="memSeparator" colspan="2">&#160;</td></tr>
 <tr class="memitem:a12ac6bbc4fb3fa44f2deefc05a41c1e3"><td class="memItemLeft" align="right" valign="top"><a id="a12ac6bbc4fb3fa44f2deefc05a41c1e3" name="a12ac6bbc4fb3fa44f2deefc05a41c1e3"></a>
 bool&#160;</td><td class="memItemRight" valign="bottom"><b>ShouldAlwaysIncludeDontDestroyOnLoadScene</b> ()</td></tr>
 <tr class="separator:a12ac6bbc4fb3fa44f2deefc05a41c1e3"><td class="memSeparator" colspan="2">&#160;</td></tr>

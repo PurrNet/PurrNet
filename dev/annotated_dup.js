@@ -284,7 +284,7 @@ var annotated_dup =
       [ "NetworkPrefabs", "classPurrNet_1_1NetworkPrefabs.html", "classPurrNet_1_1NetworkPrefabs" ],
       [ "NetworkReflection", "classPurrNet_1_1NetworkReflection.html", "classPurrNet_1_1NetworkReflection" ],
       [ "NetworkRigidbodyBase", "classPurrNet_1_1NetworkRigidbodyBase.html", "classPurrNet_1_1NetworkRigidbodyBase" ],
-      [ "NetworkRules", "classPurrNet_1_1NetworkRules.html", null ],
+      [ "NetworkRules", "classPurrNet_1_1NetworkRules.html", "classPurrNet_1_1NetworkRules" ],
       [ "NetworkSceneAssets", "classPurrNet_1_1NetworkSceneAssets.html", null ],
       [ "NetworkScenePrefabs", "classPurrNet_1_1NetworkScenePrefabs.html", null ],
       [ "NetworkSceneRules", "structPurrNet_1_1NetworkSceneRules.html", null ],
