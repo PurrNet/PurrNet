@@ -1,3 +1,10 @@
+## [1.26.2-beta.2](https://github.com/PurrNet/PurrNet/compare/v1.26.2-beta.1...v1.26.2-beta.2) (2026-12-06)
+
+
+### Bug Fixes
+
+* add NetworkRules.SetSceneCleanupModeOnDisconnect ([e1beefa](https://github.com/PurrNet/PurrNet/commit/e1beefaf4fd894646c6f09bedf18d2b5b45cda4f))
+
 ## [1.26.2-beta.1](https://github.com/PurrNet/PurrNet/compare/v1.26.1...v1.26.2-beta.1) (2026-12-02)
 
 
