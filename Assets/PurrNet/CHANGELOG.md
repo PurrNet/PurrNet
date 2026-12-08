@@ -1,3 +1,10 @@
+## [1.26.2-beta.5](https://github.com/PurrNet/PurrNet/compare/v1.26.2-beta.4...v1.26.2-beta.5) (2026-12-08)
+
+
+### Bug Fixes
+
+* stale version and settings ([a1b1243](https://github.com/PurrNet/PurrNet/commit/a1b1243a3ceae1f757c333d10e442e2bfd6cf80c))
+
 ## [1.26.2-beta.4](https://github.com/PurrNet/PurrNet/compare/v1.26.2-beta.3...v1.26.2-beta.4) (2026-12-08)
 
 
