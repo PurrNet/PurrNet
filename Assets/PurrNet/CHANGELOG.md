@@ -1,3 +1,10 @@
+## [1.26.2-beta.6](https://github.com/PurrNet/PurrNet/compare/v1.26.2-beta.5...v1.26.2-beta.6) (2026-12-08)
+
+
+### Performance Improvements
+
+* improve PurrTransport auto region time ([adf167d](https://github.com/PurrNet/PurrNet/commit/adf167d791a422dab28a1e86ac2b737cfdb5f4d2))
+
 ## [1.26.2-beta.5](https://github.com/PurrNet/PurrNet/compare/v1.26.2-beta.4...v1.26.2-beta.5) (2026-12-08)
 
 

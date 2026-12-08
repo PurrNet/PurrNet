@@ -42,7 +42,7 @@ namespace PurrNet.Utils
             public string version;
         }
 #else
-        const string BAKED_VERSION = "v1.26.2-beta.5";
+        const string BAKED_VERSION = "v1.26.2-beta.6";
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration), Preserve]
         static void Init()
