@@ -1,3 +1,10 @@
+## [1.26.2-beta.4](https://github.com/PurrNet/PurrNet/compare/v1.26.2-beta.3...v1.26.2-beta.4) (2026-12-08)
+
+
+### Bug Fixes
+
+* unity 7 ([4acf2e6](https://github.com/PurrNet/PurrNet/commit/4acf2e618fbee68678f3856c7d013427602a007d))
+
 ## [1.26.2-beta.3](https://github.com/PurrNet/PurrNet/compare/v1.26.2-beta.2...v1.26.2-beta.3) (2026-12-06)
 
 
