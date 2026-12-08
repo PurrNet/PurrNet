@@ -4,6 +4,7 @@ using System.IO;
 using Mono.Cecil;
 using Mono.Cecil.Cil;
 using Newtonsoft.Json.Linq;
+using PurrNet.Utils;
 using Unity.CompilationPipeline.Common.Diagnostics;
 
 namespace PurrNet.Codegen
@@ -12,12 +13,15 @@ namespace PurrNet.Codegen
     {
         const string PACKAGE_JSON_GUID = "0ec978dbed50a6f4b9a57580867f1fae";
 
-        static readonly string[] SEARCH_ROOTS = { "./Assets", "./Packages" };
+        static readonly string[] SEARCH_ROOTS = { "Assets", "Packages" };
 
-        static string TryFindVersion()
+        static string TryFindVersion(IEnumerable<string> hintPaths)
         {
-            foreach (var root in SEARCH_ROOTS)
+            var projectRoot = PurrProjectPaths.GetRoot(hintPaths);
+
+            foreach (var searchRoot in SEARCH_ROOTS)
             {
+                var root = Path.Combine(projectRoot, searchRoot);
                 if (!Directory.Exists(root))
                     continue;
 
@@ -60,6 +64,12 @@ namespace PurrNet.Codegen
 
         public static void Process(TypeDefinition type, bool isEditor, List<DiagnosticMessage> messages)
         {
+            Process(type, isEditor, messages, null);
+        }
+
+        public static void Process(TypeDefinition type, bool isEditor, List<DiagnosticMessage> messages,
+            IEnumerable<string> hintPaths)
+        {
             if (isEditor)
                 return;
 
@@ -69,7 +79,7 @@ namespace PurrNet.Codegen
             if (init == null || setMethod == null)
                 return;
 
-            var version = TryFindVersion();
+            var version = TryFindVersion(hintPaths);
 
             if (string.IsNullOrEmpty(version))
                 return;
