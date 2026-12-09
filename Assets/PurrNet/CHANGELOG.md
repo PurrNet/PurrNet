@@ -1,3 +1,10 @@
+## [1.26.2-beta.8](https://github.com/PurrNet/PurrNet/compare/v1.26.2-beta.7...v1.26.2-beta.8) (2026-12-09)
+
+
+### Bug Fixes
+
+* patch previous performance improvement bug ([8e84546](https://github.com/PurrNet/PurrNet/commit/8e8454632cdafcb9e85732627d4ca7e28139f445))
+
 ## [1.26.2-beta.7](https://github.com/PurrNet/PurrNet/compare/v1.26.2-beta.6...v1.26.2-beta.7) (2026-12-09)
 
 
