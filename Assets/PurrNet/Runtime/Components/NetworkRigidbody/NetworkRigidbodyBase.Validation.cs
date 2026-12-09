@@ -224,7 +224,7 @@ namespace PurrNet
                     $"{GetNetworkContext(_targetParent ? _targetParent.GetComponent<NetworkIdentity>() : null, _softParent != null)}\n" +
                     $"target sync: pos={_targetPosition} rot={_targetRotation} velocity={_targetLinearVelocity} angularVelocity={_targetAngularVelocity}\n" +
                     $"target world: pos={worldTargetPosition} rot={worldTargetRotation} velocity={worldTargetLinearVelocity} angularVelocity={worldTargetAngularVelocity}\n" +
-                    $"buffer={_bufferCount}/{BUFFER_SIZE} sample={_bufferSampleMode} latestRaw={_latestRawSnapshotPos}\n" +
+                    $"buffer={_bufferCount}/{BUFFER_SIZE} sample={FormatBufferSampleMode()} latestRaw={_latestRawSnapshotPos}\n" +
                     GetCurrentRigidbodyState(), this);
             }
 
@@ -250,7 +250,7 @@ namespace PurrNet
             _latestRawSnapshotFrame = _targetPositionFrame;
             _prePredictionTarget = _targetPosition;
             _predictionOffset = 0f;
-            _bufferSampleMode = "Invalid state rejected";
+            _bufferSampleModeKind = BufferSampleModeKind.InvalidStateRejected;
             _lastCorrectionReason = "Invalid state rejected";
         }
 

@@ -21,10 +21,11 @@ namespace PurrNet
             Animator animator,
             IReadOnlyDictionary<int, bool> boolValues,
             IReadOnlyDictionary<int, float> floatValues,
-            IReadOnlyDictionary<int, int> intValues)
+            IReadOnlyDictionary<int, int> intValues,
+            AnimatorControllerParameter[] cachedParameters = null)
         {
             var actions = DisposableList<NetAnimatorRPC>.Create();
-            SyncParameters(ignoreHashes, animator, actions, boolValues, floatValues, intValues);
+            SyncParameters(ignoreHashes, animator, actions, boolValues, floatValues, intValues, cachedParameters);
             return new NetAnimatorActionBatch
             {
                 actions = actions
@@ -37,7 +38,8 @@ namespace PurrNet
             bool ik,
             IReadOnlyDictionary<int, bool> boolValues,
             IReadOnlyDictionary<int, float> floatValues,
-            IReadOnlyDictionary<int, int> intValues)
+            IReadOnlyDictionary<int, int> intValues,
+            AnimatorControllerParameter[] cachedParameters = null)
         {
             var actions = DisposableList<NetAnimatorRPC>.Create();
 
@@ -56,7 +58,7 @@ namespace PurrNet
             else
             {
                 SyncAssetReferences(animator, actions);
-                SyncParameters(ignoreHashes, animator, actions, boolValues, floatValues, intValues);
+                SyncParameters(ignoreHashes, animator, actions, boolValues, floatValues, intValues, cachedParameters);
                 if (animator.isActiveAndEnabled)
                     SyncAnimationState(animator, actions);
 
@@ -208,12 +210,13 @@ namespace PurrNet
             DisposableList<NetAnimatorRPC> actions,
             IReadOnlyDictionary<int, bool> boolValues,
             IReadOnlyDictionary<int, float> floatValues,
-            IReadOnlyDictionary<int, int> intValues)
+            IReadOnlyDictionary<int, int> intValues,
+            AnimatorControllerParameter[] cachedParameters = null)
         {
             if (!animator.runtimeAnimatorController)
                 return;
 
-            var parameters = animator.parameters;
+            var parameters = cachedParameters ?? animator.parameters;
             bool useCachedValues = !animator.isActiveAndEnabled;
 
             for (var i = 0; i < parameters.Length; i++)

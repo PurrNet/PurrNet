@@ -94,9 +94,7 @@ namespace PurrNet.Modules
             }
 
             int byteLength = DeserializationLimits.ValidateByteLength(packer, length.value);
-            byte[] buffer = new byte[byteLength];
-            packer.ReadBytes(buffer);
-            packet = new ByteData(buffer, 0, byteLength);
+            packet = packer.ReadByteDataViewOrCopy(byteLength);
         }
     }
 

@@ -252,23 +252,12 @@ namespace PurrNet.Modules
         public static PlayerID GetLocalPlayer()
         {
             var nm = NetworkManager.main;
-
-            if (!nm) return default;
-
-            if (!nm.TryGetModule<PlayersManager>(false, out var players))
-                return default;
-
-            return players.localPlayerId ?? default;
+            return nm ? nm.localPlayer : default;
         }
 
         public static PlayerID GetLocalPlayer(NetworkManager nm)
         {
-            if (!nm) return default;
-
-            if (!nm.TryGetModule<PlayersManager>(false, out var players))
-                return default;
-
-            return players.localPlayerId ?? default;
+            return nm ? nm.localPlayer : default;
         }
 
         [UsedByIL]

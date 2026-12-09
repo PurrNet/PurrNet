@@ -134,7 +134,7 @@ namespace PurrNet
                           $"Correcting: {(amIController ? "-" : _lastCorrectionReason)}\n" +
                           $"---\n" +
                           $"Buffer: {_bufferCount}/{BUFFER_SIZE}\n" +
-                          $"Sample: {_bufferSampleMode}\n" +
+                          $"Sample: {FormatBufferSampleMode()}\n" +
                           $"Span: {bufferSpan:F3}s\n" +
                           $"Delay: {interpolationDelay:F3}s\n" +
                           $"Predict: {_predictionFactor:F2}\n" +

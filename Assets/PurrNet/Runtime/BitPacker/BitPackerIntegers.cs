@@ -8,16 +8,14 @@ namespace PurrNet.Packing
     {
         public static byte GetBitCount(long minValue, long maxValue)
         {
-            // Calculate the range and bits needed
             var range = (ulong)(maxValue - minValue);
-            return (byte)Math.Ceiling(Math.Log(range + 1, 2));
+            return range == 0 ? (byte)0 : (byte)(64 - PackingIntegers.CountLeadingZeroBits(range));
         }
 
         public static byte GetBitCount(ulong minValue, ulong maxValue)
         {
-            // Calculate the range and bits needed
             var range = maxValue - minValue;
-            return (byte)Math.Ceiling(Math.Log(range + 1, 2));
+            return range == 0 ? (byte)0 : (byte)(64 - PackingIntegers.CountLeadingZeroBits(range));
         }
 
         [UsedByIL]

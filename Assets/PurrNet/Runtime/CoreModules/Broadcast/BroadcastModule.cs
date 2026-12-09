@@ -150,7 +150,7 @@ namespace PurrNet.Modules
 
                     try
                     {
-                        ProcessData(message.conn, message.data.ToByteData());
+                        ProcessDeferredPacker(message.conn, message.data);
                     }
                     catch (Exception e)
                     {
@@ -183,18 +183,22 @@ namespace PurrNet.Modules
 
             try
             {
+                int writeIdx = 0;
                 for (int i = 0; i < _deferredMessages.Count; i++)
                 {
                     var message = _deferredMessages[i];
 
                     if (message.conn != conn)
+                    {
+                        if (writeIdx != i)
+                            _deferredMessages[writeIdx] = message;
+                        writeIdx++;
                         continue;
-
-                    _deferredMessages.RemoveAt(i--);
+                    }
 
                     try
                     {
-                        ProcessData(message.conn, message.data.ToByteData());
+                        ProcessDeferredPacker(message.conn, message.data);
                     }
                     catch (Exception e)
                     {
@@ -205,11 +209,40 @@ namespace PurrNet.Modules
                         message.data.Dispose();
                     }
                 }
+
+                if (writeIdx < _deferredMessages.Count)
+                    _deferredMessages.RemoveRange(writeIdx, _deferredMessages.Count - writeIdx);
             }
             finally
             {
                 _draining = false;
             }
+        }
+
+        private void ProcessDeferredPacker(Connection conn, BitPacker stream)
+        {
+            int byteLen = stream.length;
+            if (byteLen < sizeof(uint))
+                return;
+
+            stream.ResetPositionAndMode(true);
+            uint typeId = (uint)stream.ReadBits(32);
+
+#if UNITY_EDITOR || PURR_RUNTIME_PROFILING
+            if (!Hasher.TryGetType(typeId, out var typeInfo))
+            {
+                PurrLogger.LogError(
+                    $"Cannot find type with id {typeId}; type must not have been registered properly.\nData: {stream.ToByteData().ToString()}");
+                return;
+            }
+#endif
+
+            TriggerCallback(conn, typeId, stream);
+
+#if UNITY_EDITOR || PURR_RUNTIME_PROFILING
+            if (ShouldTrackType(typeInfo))
+                Statistics.ReceivedBroadcast(typeInfo, stream.AsSegment());
+#endif
         }
 
         private void DisposeDeferred()
@@ -225,15 +258,15 @@ namespace PurrNet.Modules
                 throw new InvalidOperationException(PurrLogger.FormatMessage(message));
         }
 
-        private static ByteData GetData<T>(T data)
+        private static BitPacker PackBroadcast<T>(T data)
         {
-            using var stream = BitPackerPool.Get();
+            var stream = BitPackerPool.Get();
             uint typeId = BroadcastType<T>.id;
 
             Packer<uint>.WriteFunc(stream, typeId);
             Packer<T>.WriteFunc(stream, data);
 
-            return stream.ToByteData();
+            return stream;
         }
 
         static uint ResolveBroadcastTypeId<T>()
@@ -356,7 +389,8 @@ namespace PurrNet.Modules
             AssertIsServer("Cannot send data to all clients from client.");
 
             RecordSent(default, in data, true);
-            var byteData = GetData(data);
+            using var stream = PackBroadcast(data);
+            var byteData = stream.ToByteData();
 #if UNITY_EDITOR || PURR_RUNTIME_PROFILING
             var type = typeof(T);
             bool shouldTrack = ShouldTrackType(type);
@@ -384,7 +418,8 @@ namespace PurrNet.Modules
             AssertIsServer("Cannot send data to player from client.");
 
             RecordSent(conn, in data, false);
-            var byteData = GetData(data);
+            using var stream = PackBroadcast(data);
+            var byteData = stream.ToByteData();
 #if UNITY_EDITOR || PURR_RUNTIME_PROFILING
             var type = typeof(T);
             if (ShouldTrackType(type))
@@ -402,7 +437,8 @@ namespace PurrNet.Modules
             AssertIsServer("Cannot send data to player from client.");
 
             RecordSent(conn, in data);
-            var byteData = GetData(data);
+            using var stream = PackBroadcast(data);
+            var byteData = stream.ToByteData();
 #if UNITY_EDITOR || PURR_RUNTIME_PROFILING
             var type = typeof(T);
             var shouldTrack = ShouldTrackType(type);
@@ -421,8 +457,11 @@ namespace PurrNet.Modules
                 _transport.SendToClient(connection, byteData, connMethod);
             }
 
-            for (var i = 0; i < conn.Count; i++)
-                OnSent<T>(conn[i]);
+            if (_immediateTypeIds.Contains(BroadcastType<T>.id))
+            {
+                for (var i = 0; i < conn.Count; i++)
+                    _networkManager.RequestSendFlushThisFrame(conn[i], _asServer);
+            }
         }
 
         internal bool keepsHostView => _asServer && _relayTransport && _relayTransport.relayKeepsHostView;
@@ -440,7 +479,8 @@ namespace PurrNet.Modules
 
             try
             {
-                _relayTransport.SendForRelayToKeep(conn, GetData(data), method);
+                using var stream = PackBroadcast(data);
+                _relayTransport.SendForRelayToKeep(conn, stream.ToByteData(), method);
             }
             catch
             {
@@ -453,7 +493,8 @@ namespace PurrNet.Modules
             if (_asServer)
                 return;
 
-            var byteData = GetData(data);
+            using var stream = PackBroadcast(data);
+            var byteData = stream.ToByteData();
 #if UNITY_EDITOR || PURR_RUNTIME_PROFILING
             var type = typeof(T);
             if (ShouldTrackType(type))
@@ -504,12 +545,14 @@ namespace PurrNet.Modules
             {
                 stream.SkipBits(sizeof(uint) * 8);
 
+#if UNITY_EDITOR || PURR_RUNTIME_PROFILING
                 if (!Hasher.TryGetType(typeId, out var typeInfo))
                 {
                     PurrLogger.LogError(
                         $"Cannot find type with id {typeId}; type must not have been registered properly.\nData: {data.ToString()}");
                     return;
                 }
+#endif
 
                 TriggerCallback(conn, typeId, stream);
 
@@ -608,10 +651,13 @@ namespace PurrNet.Modules
 
             if (_actions.TryGetValue(hash, out var actions))
             {
-                for (int i = 0; i < actions.Count; i++)
+                int count = actions.Count;
+                bool hasRaw = onRawDataReceived != null;
+                for (int i = 0; i < count; i++)
                 {
                     actions[i].TriggerCallback(conn, packer, _asServer);
-                    packer.SetBitPosition(startPos);
+                    if (hasRaw || i + 1 < count)
+                        packer.SetBitPosition(startPos);
                 }
             }
 

@@ -126,16 +126,15 @@ namespace PurrNet.Transports
 
         public int GetMTU(Connection target, Channel channel, bool asServer)
         {
-            try
+            if (asServer)
             {
-                if (asServer)
-                    return _connectionToPeer[target].GetMaxSinglePacketSize(ToDeliveryMethod(channel));
-                return _client.FirstPeer.GetMaxSinglePacketSize(ToDeliveryMethod(channel));
-            }
-            catch
-            {
+                if (_connectionToPeer.TryGetValue(target, out var peer) && peer != null)
+                    return peer.GetMaxSinglePacketSize(ToDeliveryMethod(channel));
                 return 1024;
             }
+
+            var serverPeer = _client?.FirstPeer;
+            return serverPeer != null ? serverPeer.GetMaxSinglePacketSize(ToDeliveryMethod(channel)) : 1024;
         }
 
         public bool measuresRoundTripTime => true;
@@ -512,7 +511,7 @@ namespace PurrNet.Transports
                 return;
 
             var deliveryMethod = ToDeliveryMethod(method);
-            _client.SendToAll(data.data, data.offset, data.length, deliveryMethod);
+            _client.FirstPeer?.Send(data.data, data.offset, data.length, deliveryMethod);
             RaiseDataSent(default, data, false);
         }
 

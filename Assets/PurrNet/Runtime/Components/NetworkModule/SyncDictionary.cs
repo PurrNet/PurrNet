@@ -1,5 +1,6 @@
 using UnityEngine;
 using PurrNet.Logging;
+using PurrNet.Modules;
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -43,7 +44,7 @@ namespace PurrNet
     }
 
     [Serializable]
-    public partial class SyncDictionary<TKey, TValue> : NetworkModule, IDictionary<TKey, TValue>, ISerializationCallbackReceiver, ITick
+    public partial class SyncDictionary<TKey, TValue> : NetworkModule, IDictionary<TKey, TValue>, ISerializationCallbackReceiver, ITickListener
     {
         [SerializeField] private bool _ownerAuth;
 
@@ -92,9 +93,47 @@ namespace PurrNet
         private float _lastSendTime;
         private bool _isDirty;
         private bool _wasLastDirty;
+        private TickManager _subscribedTicker;
+        private bool _isSubscribedToTickManager;
+
+        private void SubscribeToTickManager()
+        {
+            if (_isSubscribedToTickManager || !parent)
+                return;
+
+            var ticker = networkManager ? networkManager.tickModule : null;
+            if (ticker == null)
+                return;
+
+            _isSubscribedToTickManager = true;
+            _subscribedTicker = ticker;
+            ticker.AddTickListener(this);
+        }
+
+        private void UnsubscribeFromTickManager()
+        {
+            if (!_isSubscribedToTickManager)
+                return;
+
+            _isSubscribedToTickManager = false;
+            _subscribedTicker?.RemoveTickListener(this);
+            _subscribedTicker = null;
+        }
+
+        public override void OnSpawn()
+        {
+            if (_isDirty || _wasLastDirty)
+                SubscribeToTickManager();
+        }
+
+        public override void OnDespawned()
+        {
+            UnsubscribeFromTickManager();
+        }
 
         public override void OnPoolReset()
         {
+            UnsubscribeFromTickManager();
             onChanged = null;
             _pendingChanges.Clear();
             RestoreInitialDict();
@@ -131,10 +170,13 @@ namespace PurrNet
                 if (!ValidateAuthority())
                     return;
 
-                bool isNewKey = !_dict.ContainsKey(key);
+                bool existed = _dict.TryGetValue(key, out var existing);
+                if (existed && PurrEquality<TValue>.Equals(existing, value))
+                    return;
+
                 _dict[key] = value;
 
-                var operation = isNewKey ? SyncDictionaryOperation.Added : SyncDictionaryOperation.Set;
+                var operation = existed ? SyncDictionaryOperation.Set : SyncDictionaryOperation.Added;
                 var change = new SyncDictionaryChange<TKey, TValue>(operation, key, value);
                 QueueChange(change);
                 InvokeChange(change);
@@ -328,8 +370,9 @@ namespace PurrNet
         public void CopyTo(KeyValuePair<TKey, TValue>[] array, int arrayIndex) =>
             (_dict as IDictionary<TKey, TValue>).CopyTo(array, arrayIndex);
 
-        public IEnumerator<KeyValuePair<TKey, TValue>> GetEnumerator() => _dict.GetEnumerator();
-        IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
+        public Dictionary<TKey, TValue>.Enumerator GetEnumerator() => _dict.GetEnumerator();
+        IEnumerator<KeyValuePair<TKey, TValue>> IEnumerable<KeyValuePair<TKey, TValue>>.GetEnumerator() => _dict.GetEnumerator();
+        IEnumerator IEnumerable.GetEnumerator() => _dict.GetEnumerator();
 
         private bool ValidateAuthority()
         {
@@ -364,13 +407,18 @@ namespace PurrNet
         {
             _pendingChanges.Add(change);
             _isDirty = true;
+            if (isSpawned)
+                SubscribeToTickManager();
         }
-        public void OnTick(float delta)
+        public void OnTick()
         {
-            if (!_isDirty && !_wasLastDirty)
+            if ((!_isDirty && !_wasLastDirty) || !parent || !IsController(_ownerAuth) || (!isServer && !isClient))
+            {
+                UnsubscribeFromTickManager();
                 return;
+            }
 
-            if (!IsController(_ownerAuth))
+            if (!parent.isFullySpawned)
                 return;
 
             float timeSinceLastSend = Time.time - _lastSendTime;
@@ -381,17 +429,23 @@ namespace PurrNet
             if (_isDirty)
             {
                 Flush();
+                if (!_useForceSend)
+                {
+                    _wasLastDirty = false;
+                    UnsubscribeFromTickManager();
+                }
             }
             else if (_wasLastDirty)
             {
                 if (_useForceSend)
                 {
-                    if(isServer)
+                    if (isServer)
                         SendInitialStateToAll(_dict);
                     else
                         ForceSendReliable();
                 }
                 _wasLastDirty = false;
+                UnsubscribeFromTickManager();
             }
         }
 
@@ -565,11 +619,6 @@ namespace PurrNet
             var change = new SyncDictionaryChange<TKey, TValue>(SyncDictionaryOperation.Set, key, value);
             QueueChange(change);
             InvokeChange(change);
-
-            if (isServer)
-                SendSetDirtyToAll(key, value);
-            else
-                SendSetDirtyToServer(key, value);
         }
 
         [ServerRpc(Channel.ReliableOrdered, requireOwnership: true)]

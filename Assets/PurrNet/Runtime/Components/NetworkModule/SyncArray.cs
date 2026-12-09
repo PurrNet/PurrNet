@@ -1,5 +1,7 @@
 using UnityEngine;
 using PurrNet.Logging;
+using PurrNet.Modules;
+using PurrNet.Packing;
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -57,7 +59,7 @@ namespace PurrNet
     }
 
     [Serializable]
-    public partial class SyncArray<T> : NetworkModule, IList<T>, ISerializationCallbackReceiver, ITick
+    public partial class SyncArray<T> : NetworkModule, IList<T>, ISerializationCallbackReceiver, ITickListener
     {
         [SerializeField] private bool _ownerAuth;
 
@@ -114,7 +116,6 @@ namespace PurrNet
         private List<SyncArrayChange<T>> _pendingChanges = new();
         private float _lastSendTime;
         private bool _isDirty;
-        private bool _wasLastDirty;
 
         public SyncArray(int length = 0, bool ownerAuth = false, bool ownerOnly = false)
         {
@@ -165,10 +166,7 @@ namespace PurrNet
                 if (index < 0 || index >= _length)
                     throw new IndexOutOfRangeException();
 
-                bool bothNull = value == null && _array[index] == null;
-                bool bothEqual = value != null && value.Equals(_array[index]);
-
-                if (bothNull || bothEqual)
+                if (PurrEquality<T>.Equals(_array[index], value))
                     return;
 
                 var oldValue = _array[index];
@@ -187,39 +185,115 @@ namespace PurrNet
             }
         }
 
+        private TickManager _subscribedTicker;
+        private bool _isSubscribedToTickManager;
+
+        private void SubscribeToTickManager()
+        {
+            if (_isSubscribedToTickManager || !parent)
+                return;
+
+            var ticker = networkManager ? networkManager.tickModule : null;
+            if (ticker == null)
+                return;
+
+            _isSubscribedToTickManager = true;
+            _subscribedTicker = ticker;
+            ticker.AddTickListener(this);
+        }
+
+        private void UnsubscribeFromTickManager()
+        {
+            if (!_isSubscribedToTickManager)
+                return;
+
+            _isSubscribedToTickManager = false;
+            _subscribedTicker?.RemoveTickListener(this);
+            _subscribedTicker = null;
+        }
+
+        public override void OnSpawn()
+        {
+            if (_isDirty)
+                SubscribeToTickManager();
+        }
+
+        public override void OnDespawned()
+        {
+            UnsubscribeFromTickManager();
+        }
+
         public override void OnInitializeModules()
         {
             base.OnInitializeModules();
             if (!IsController(_ownerAuth)) return;
 
             if (isServer)
-                SendInitialSizeToAll(_length);
+                SendInitialArrayToAll(_array);
             else
-                SendInitialSizeToServer(_length);
-
-            for (int i = 0; i < _length; i++)
-            {
-                if (isServer)
-                    SendSetToAll(i, _array[i]);
-                else
-                    SendSetToServer(i, _array[i]);
-            }
+                SendInitialArrayToServer(_array);
         }
 
         public override void OnObserverAdded(PlayerID player)
         {
-            SendInitialSizeToTarget(player, _length);
+            if (_isDirty && IsController(_ownerAuth))
+                FlushPendingChanges();
 
-            for (int i = 0; i < _length; i++)
-            {
-                SendSetToTarget(player, i, _array[i]);
-            }
+            SendInitialArrayToTarget(player, _array);
         }
 
         private void QueueChange(SyncArrayChange<T> change)
         {
             _pendingChanges.Add(change);
             _isDirty = true;
+            if (isSpawned)
+                SubscribeToTickManager();
+        }
+
+        [TargetRpc(Channel.ReliableOrdered)]
+        private void SendInitialArrayToTarget(PlayerID player, T[] items)
+        {
+            HandleInitialArray(items);
+        }
+
+        [ObserversRpc(Channel.ReliableOrdered)]
+        private void SendInitialArrayToAll(T[] items)
+        {
+            if (!isHost)
+                HandleInitialArray(items);
+        }
+
+        [ServerRpc(Channel.ReliableOrdered, requireOwnership: true)]
+        private void SendInitialArrayToServer(T[] items)
+        {
+            if (!_ownerAuth) return;
+            SendInitialArrayToOthers(items);
+        }
+
+        [ObserversRpc(Channel.ReliableOrdered, excludeOwner: true, runLocally: true)]
+        private void SendInitialArrayToOthers(T[] items)
+        {
+            HandleInitialArray(items);
+        }
+
+        private void HandleInitialArray(T[] items)
+        {
+            int newLength = items != null ? items.Length : 0;
+            if (_length != newLength)
+            {
+                Array.Resize(ref _array, newLength);
+                _length = newLength;
+                InvokeChange(SyncArrayChange<T>.Resized());
+                InvokeChange(SyncArrayChange<T>.Cleared());
+            }
+
+            for (int i = 0; i < newLength; i++)
+            {
+                var oldValue = _array[i];
+                var newValue = items[i];
+                _array[i] = newValue;
+                InvokeChange(SyncArrayChange<T>.Set(newValue, oldValue, i));
+            }
         }
 
         [TargetRpc(Channel.ReliableOrdered)]
@@ -295,14 +369,6 @@ namespace PurrNet
             var change = SyncArrayChange<T>.Cleared();
             QueueChange(change);
             InvokeChange(change);
-
-            if (isSpawned)
-            {
-                if (isServer)
-                    SendClearToAll();
-                else
-                    SendClearToServer();
-            }
         }
 
         public int IndexOf(T item)
@@ -361,18 +427,29 @@ namespace PurrNet
             return result;
         }
 
-        public IEnumerator<T> GetEnumerator()
+        public struct Enumerator : IEnumerator<T>
         {
-            for (int i = 0; i < _length; i++)
+            private readonly T[] _array;
+            private readonly int _length;
+            private int _index;
+
+            internal Enumerator(T[] array, int length)
             {
-                yield return _array[i];
+                _array = array;
+                _length = length;
+                _index = -1;
             }
+
+            public T Current => _array[_index];
+            object IEnumerator.Current => _array[_index];
+            public bool MoveNext() => ++_index < _length;
+            public void Reset() => _index = -1;
+            public void Dispose() { }
         }
 
-        IEnumerator IEnumerable.GetEnumerator()
-        {
-            return GetEnumerator();
-        }
+        public Enumerator GetEnumerator() => new Enumerator(_array, _length);
+        IEnumerator<T> IEnumerable<T>.GetEnumerator() => new Enumerator(_array, _length);
+        IEnumerator IEnumerable.GetEnumerator() => new Enumerator(_array, _length);
 
         public void SetDirty(int index)
         {
@@ -392,11 +469,6 @@ namespace PurrNet
             var change = SyncArrayChange<T>.SetDirty(value, index);
             QueueChange(change);
             InvokeChange(change);
-
-            if (isServer)
-                SendSetDirtyToAll(index, value);
-            else
-                SendSetDirtyToServer(index, value);
         }
 
         private bool ValidateAuthority()
@@ -430,19 +502,50 @@ namespace PurrNet
 
         public override void OnPoolReset()
         {
+            UnsubscribeFromTickManager();
             onChanged = null;
             _pendingChanges.Clear();
             _lastSendTime = default;
             _isDirty = default;
-            _wasLastDirty = default;
         }
 
-        public void OnTick(float delta)
+        private void FlushPendingChanges()
         {
-            if (!_isDirty && !_wasLastDirty)
-                return;
+            for (int i = 0; i < _pendingChanges.Count; i++)
+            {
+                var change = _pendingChanges[i];
+                switch (change.operation)
+                {
+                    case SyncArrayOperation.Set:
+                        if (isServer) SendSetToAll(change.index, change.value);
+                        else SendSetToServer(change.index, change.value);
+                        break;
+                    case SyncArrayOperation.Resized:
+                        if (isServer) SendResizeToAll(_length);
+                        else SendResizeToServer(_length);
+                        break;
+                    case SyncArrayOperation.Cleared:
+                        if (isServer) SendClearToAll();
+                        else SendClearToServer();
+                        break;
+                }
+            }
 
-            if (!IsController(_ownerAuth))
+            _pendingChanges.Clear();
+            _lastSendTime = Time.time;
+            _isDirty = false;
+            UnsubscribeFromTickManager();
+        }
+
+        public void OnTick()
+        {
+            if (!_isDirty || !parent || !IsController(_ownerAuth) || (!isServer && !isClient))
+            {
+                UnsubscribeFromTickManager();
+                return;
+            }
+
+            if (!parent.isFullySpawned)
                 return;
 
             float timeSinceLastSend = Time.time - _lastSendTime;
@@ -450,40 +553,7 @@ namespace PurrNet
             if (timeSinceLastSend < _sendIntervalInSeconds)
                 return;
 
-            if (_isDirty)
-            {
-                foreach (var change in _pendingChanges)
-                {
-                    switch (change.operation)
-                    {
-                        case SyncArrayOperation.Set:
-                            if (isServer) SendSetToAll(change.index, change.value);
-                            else SendSetToServer(change.index, change.value);
-                            break;
-                        case SyncArrayOperation.Resized:
-                            if (isServer) SendResizeToAll(_length);
-                            else SendResizeToServer(_length);
-                            break;
-                        case SyncArrayOperation.Cleared:
-                            if (isServer) SendClearToAll();
-                            else SendClearToServer();
-                            break;
-                    }
-                }
-
-                _pendingChanges.Clear();
-                _lastSendTime = Time.time;
-                _wasLastDirty = true;
-                _isDirty = false;
-            }
-            else if (_wasLastDirty)
-            {
-                if(isServer)
-                    ForceSendReliable_Internal();
-                else
-                    ForceSendReliable();
-                _wasLastDirty = false;
-            }
+            FlushPendingChanges();
         }
 
         #region RPCs
@@ -623,9 +693,7 @@ namespace PurrNet
 
         private void ForceSendReliable_Internal()
         {
-            SendInitialSizeToAll(_length);
-            for (int i = 0; i < _length; i++)
-                SendSetToAll(i, _array[i]);
+            SendInitialArrayToAll(_array);
         }
 
         #endregion

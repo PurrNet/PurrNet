@@ -458,18 +458,13 @@ namespace PurrNet.Transports
 
             if (_isUsingUDP)
             {
-                try
+                var peer = asServer ? _udpServer?.FirstPeer : _udpClient?.FirstPeer;
+                if (peer != null)
                 {
                     var method = UDPTransport.ToDeliveryMethod(channel);
-                    var result = asServer ?
-                        _udpServer.FirstPeer.GetMaxSinglePacketSize(method) :
-                        _udpClient.FirstPeer.GetMaxSinglePacketSize(method);
-                    return result - 16; // give the relay some space for metadata
+                    return peer.GetMaxSinglePacketSize(method) - 16; // give the relay some space for metadata
                 }
-                catch
-                {
-                    return 1024;
-                }
+                return 1024;
             }
 
             return 8192 * 2;
@@ -777,6 +772,7 @@ namespace PurrNet.Transports
                 EnableStatistics = false,
                 IPv6Enabled = false,
                 ReliableRepairs = true,
+                UseNativeSockets = true,
                 DisconnectTimeout = Mathf.RoundToInt(_timeoutInSeconds * 1000)
             };
 
@@ -788,6 +784,7 @@ namespace PurrNet.Transports
                 EnableStatistics = false,
                 IPv6Enabled = false,
                 ReliableRepairs = true,
+                UseNativeSockets = true,
                 DisconnectTimeout = Mathf.RoundToInt(_timeoutInSeconds * 1000)
             };
 

@@ -327,7 +327,40 @@ namespace PurrNet
         private double3 _latestRawSnapshotPos;
         private RigidbodyPositionFrame _latestRawSnapshotFrame = RigidbodyPositionFrame.World;
         private Transform _latestRawSnapshotParent;
-        private string _bufferSampleMode = "None";
+        private enum BufferSampleModeKind : byte
+        {
+            None,
+            WaitingForValidPositionFrame,
+            Single,
+            ClampOld,
+            Extrap,
+            ExtrapClamped,
+            Interp,
+            InterpReparent,
+            InvalidStateRejected
+        }
+
+        private BufferSampleModeKind _bufferSampleModeKind = BufferSampleModeKind.None;
+        private float _bufferSampleModeParam;
+        private Transform _cachedSyncParentTransform;
+        private NetworkIdentity _cachedSyncParentIdentity;
+        private bool _hasCachedSyncParent;
+
+        private string FormatBufferSampleMode()
+        {
+            return _bufferSampleModeKind switch
+            {
+                BufferSampleModeKind.WaitingForValidPositionFrame => "Waiting for valid position frame",
+                BufferSampleModeKind.Single => "Single",
+                BufferSampleModeKind.ClampOld => "Clamp-Old",
+                BufferSampleModeKind.Extrap => $"Extrap ({_bufferSampleModeParam:F3}s)",
+                BufferSampleModeKind.ExtrapClamped => $"Extrap-Clamped ({_bufferSampleModeParam:F3}s)",
+                BufferSampleModeKind.Interp => $"Interp ({_bufferSampleModeParam:F2})",
+                BufferSampleModeKind.InterpReparent => $"Interp-Reparent ({_bufferSampleModeParam:F2})",
+                BufferSampleModeKind.InvalidStateRejected => "Invalid state rejected",
+                _ => "None"
+            };
+        }
         private double _lastLogTime;
         private float _predictionOffset;
 
@@ -1315,7 +1348,7 @@ namespace PurrNet
                 _bufferCount -= i + 1;
                 if (_bufferCount == 0)
                     ClearBuffer();
-                _bufferSampleMode = "Waiting for valid position frame";
+                _bufferSampleModeKind = BufferSampleModeKind.WaitingForValidPositionFrame;
                 break;
             }
         }
@@ -1331,7 +1364,7 @@ namespace PurrNet
             {
                 var only = GetSnapshot(0);
                 AdoptSnapshot(only);
-                _bufferSampleMode = "Single";
+                _bufferSampleModeKind = BufferSampleModeKind.Single;
                 return;
             }
 
@@ -1343,7 +1376,7 @@ namespace PurrNet
             if (renderTime <= oldest.time)
             {
                 AdoptSnapshot(oldest);
-                _bufferSampleMode = "Clamp-Old";
+                _bufferSampleModeKind = BufferSampleModeKind.ClampOld;
                 return;
             }
 
@@ -1360,7 +1393,8 @@ namespace PurrNet
                 _targetAngularVelocity = clamped ? Vector3.zero : newest.angularVelocity;
                 _targetParent = newest.parent;
                 _targetPositionFrame = newest.positionFrame;
-                _bufferSampleMode = clamped ? $"Extrap-Clamped ({overshoot:F3}s)" : $"Extrap ({overshoot:F3}s)";
+                _bufferSampleModeKind = clamped ? BufferSampleModeKind.ExtrapClamped : BufferSampleModeKind.Extrap;
+                _bufferSampleModeParam = overshoot;
                 _predictionOffset = extrapolationTime;
                 return;
             }
@@ -1381,7 +1415,10 @@ namespace PurrNet
 
                     float t = (float)(renderTime - a.time) / span;
                     HermiteInterpolate(a, b, span, t);
-                    _bufferSampleMode = a.parent == b.parent ? $"Interp ({t:F2})" : $"Interp-Reparent ({t:F2})";
+                    _bufferSampleModeKind = a.parent == b.parent
+                        ? BufferSampleModeKind.Interp
+                        : BufferSampleModeKind.InterpReparent;
+                    _bufferSampleModeParam = t;
                     _predictionOffset = 0f;
                     return;
                 }
@@ -1618,6 +1655,10 @@ namespace PurrNet
 
         private void OnTransformParentChanged()
         {
+            _hasCachedSyncParent = false;
+            _cachedSyncParentTransform = null;
+            _cachedSyncParentIdentity = null;
+
             if (!isSpawned)
                 return;
 
@@ -1673,8 +1714,20 @@ namespace PurrNet
                 return null;
             var parentTrs = transform.parent;
             if (!parentTrs)
+            {
+                _cachedSyncParentTransform = null;
+                _cachedSyncParentIdentity = null;
+                _hasCachedSyncParent = true;
                 return null;
-            return parentTrs.GetComponent<NetworkIdentity>();
+            }
+
+            if (_hasCachedSyncParent && ReferenceEquals(_cachedSyncParentTransform, parentTrs))
+                return _cachedSyncParentIdentity;
+
+            _cachedSyncParentTransform = parentTrs;
+            _cachedSyncParentIdentity = parentTrs.GetComponent<NetworkIdentity>();
+            _hasCachedSyncParent = true;
+            return _cachedSyncParentIdentity;
         }
 
         private static double3 ToD3(Vector3 v) => new double3(v.x, v.y, v.z);

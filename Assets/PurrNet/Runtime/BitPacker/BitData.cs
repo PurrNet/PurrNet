@@ -65,6 +65,22 @@ namespace PurrNet.Packing
 
         static bool BitsEqual(byte[] a, int aPos, byte[] b, int bPos, int count)
         {
+            if (((aPos | bPos) & 7) == 0)
+            {
+                int fullBytes = count >> 3;
+                int aByte = aPos >> 3;
+                int bByte = bPos >> 3;
+                if (fullBytes > 0 && !a.AsSpan(aByte, fullBytes).SequenceEqual(b.AsSpan(bByte, fullBytes)))
+                    return false;
+
+                int rem = count & 7;
+                if (rem == 0)
+                    return true;
+
+                int mask = (1 << rem) - 1;
+                return (a[aByte + fullBytes] & mask) == (b[bByte + fullBytes] & mask);
+            }
+
             while (count > 0)
             {
                 int chunk = count > 56 ? 56 : count;
@@ -78,15 +94,30 @@ namespace PurrNet.Packing
             return true;
         }
 
-        static ulong PeekBits(byte[] buffer, int bitPos, int count)
+        static unsafe ulong PeekBits(byte[] buffer, int bitPos, int count)
         {
             int bytePos = bitPos >> 3;
             int bitOffset = bitPos & 7;
-            int end = bytePos + 8 < buffer.Length ? bytePos + 8 : buffer.Length;
+            ulong raw;
 
-            ulong raw = 0;
-            for (int i = bytePos; i < end; i++)
-                raw |= (ulong)buffer[i] << ((i - bytePos) * 8);
+            if (bytePos + 8 <= buffer.Length)
+            {
+                fixed (byte* ptr = &buffer[bytePos])
+                {
+                    raw = *(ulong*)ptr;
+                }
+#if PURR_ENDIAN
+                if (!BitConverter.IsLittleEndian)
+                    raw = System.Buffers.Binary.BinaryPrimitives.ReverseEndianness(raw);
+#endif
+            }
+            else
+            {
+                raw = 0;
+                int end = buffer.Length;
+                for (int i = bytePos; i < end; i++)
+                    raw |= (ulong)buffer[i] << ((i - bytePos) * 8);
+            }
 
             raw >>= bitOffset;
             return raw & ((1UL << count) - 1);

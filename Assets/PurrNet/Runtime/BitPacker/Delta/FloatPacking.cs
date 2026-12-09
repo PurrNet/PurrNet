@@ -1,25 +1,26 @@
-﻿using PurrNet.Modules;
+﻿using System.Runtime.CompilerServices;
+using PurrNet.Modules;
 
 namespace PurrNet.Packing
 {
     public static class FloatPacking
     {
-        [UsedByIL]
+        [UsedByIL, MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static unsafe void Write(this BitPacker packer, float data)
         {
             ulong bits = *(uint*)&data;
             packer.WriteBits(bits, 32);
         }
 
-        [UsedByIL]
+        [UsedByIL, MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static unsafe void Read(this BitPacker packer, ref float data)
         {
             ulong bits = packer.ReadBits(32);
             data = *(float*)&bits;
         }
 
-        [UsedByIL]
-        private static unsafe bool WriteSingle(BitPacker packer, float oldvalue, float newvalue)
+        [UsedByIL, MethodImpl(MethodImplOptions.AggressiveInlining)]
+        internal static unsafe bool WriteSingle(BitPacker packer, float oldvalue, float newvalue)
         {
             uint newbits = *(uint*)&newvalue;
             uint oldbits = *(uint*)&oldvalue;
@@ -30,30 +31,46 @@ namespace PurrNet.Packing
                 return false;
             }
 
-            packer.WriteBit(true);
             uint zigzag = PackingIntegers.ZigzagEncode((int)(newbits - oldbits));
-            int bitCount = 64 - PackingIntegers.CountLeadingZeroBits(zigzag);
-            packer.WriteBits((ulong)(bitCount - 1), 5);
-            packer.WriteBits(zigzag, (byte)bitCount);
+            int bitCount = 32 - PackingIntegers.CountLeadingZeroBits32(zigzag);
+            packer.WriteBits(1UL | ((ulong)(uint)(bitCount - 1) << 1) | ((ulong)zigzag << 6), (byte)(bitCount + 6));
             return true;
         }
 
-        [UsedByIL]
-        private static unsafe void ReadSingle(BitPacker packer, float oldvalue, ref float value)
+        [UsedByIL, MethodImpl(MethodImplOptions.AggressiveInlining)]
+        internal static unsafe void ReadSingle(BitPacker packer, float oldvalue, ref float value)
         {
-            bool hasChanged = packer.ReadBit();
+            const int widestBits = 38;
+            if (packer.HasReadableBits(widestBits))
+            {
+                ulong word = packer.PeekBitsWithoutChecks(widestBits);
+                if ((word & 1UL) == 0)
+                {
+                    packer.SkipBitsWithoutChecks(1);
+                    value = oldvalue;
+                    return;
+                }
 
-            if (!hasChanged)
+                int bitCount = (int)((word >> 1) & 31UL) + 1;
+                uint zigzag = (uint)((word >> 6) & ((1UL << bitCount) - 1));
+                packer.SkipBitsWithoutChecks(bitCount + 6);
+                uint diff = (uint)PackingIntegers.ZigzagDecode(zigzag);
+                uint newbits = *(uint*)&oldvalue + diff;
+                value = *(float*)&newbits;
+                return;
+            }
+
+            if (!packer.ReadBit())
             {
                 value = oldvalue;
                 return;
             }
 
-            int bitCount = (int)packer.ReadBits(5) + 1;
-            uint zigzag = (uint)packer.ReadBits((byte)bitCount);
-            uint diff = (uint)PackingIntegers.ZigzagDecode(zigzag);
-            uint newbits = *(uint*)&oldvalue + diff;
-            value = *(float*)&newbits;
+            int bc = (int)packer.ReadBits(5) + 1;
+            uint zz = (uint)packer.ReadBits((byte)bc);
+            uint d = (uint)PackingIntegers.ZigzagDecode(zz);
+            uint nb = *(uint*)&oldvalue + d;
+            value = *(float*)&nb;
         }
     }
 }
