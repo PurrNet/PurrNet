@@ -104,8 +104,9 @@ Inheritance diagram for PurrNet.SyncDictionary&lt; TKey, TValue &gt;:</div>
  <div class="center">
   <img src="classPurrNet_1_1SyncDictionary.png" usemap="#PurrNet.SyncDictionary_3C_20TKey_2C_20TValue_20_3E_map" alt=""/>
   <map id="PurrNet.SyncDictionary_3C_20TKey_2C_20TValue_20_3E_map" name="PurrNet.SyncDictionary_3C_20TKey_2C_20TValue_20_3E_map">
-<area href="classPurrNet_1_1NetworkModule.html" alt="PurrNet.NetworkModule" shape="rect" coords="0,0,249,24"/>
-<area href="interfacePurrNet_1_1ITick.html" alt="PurrNet.ITick" shape="rect" coords="777,0,1026,24"/>
+<area href="classPurrNet_1_1NetworkModule.html" alt="PurrNet.NetworkModule" shape="rect" coords="0,56,249,80"/>
+<area href="interfacePurrNet_1_1ITickListener.html" alt="PurrNet.ITickListener" shape="rect" coords="777,56,1026,80"/>
+<area href="interfacePurrNet_1_1IBaseTickListener.html" alt="PurrNet.IBaseTickListener" shape="rect" coords="777,0,1026,24"/>
   </map>
 </div></div>
 <table class="memberdecls">
@@ -114,6 +115,10 @@ Public Member Functions</h2></td></tr>
 <tr class="memitem:af118c5d4d7f389e7b5d8d250237db7c5"><td class="memItemLeft" align="right" valign="top"><a id="af118c5d4d7f389e7b5d8d250237db7c5" name="af118c5d4d7f389e7b5d8d250237db7c5"></a>
 delegate void&#160;</td><td class="memItemRight" valign="bottom"><b>SyncDictionaryChanged&lt; Key, Value &gt;</b> (<a class="el" href="structPurrNet_1_1SyncDictionaryChange.html">SyncDictionaryChange</a>&lt; Key, Value &gt; change)</td></tr>
 <tr class="separator:af118c5d4d7f389e7b5d8d250237db7c5"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a17ef5ca2f5023e39f7d74d9b9873240c"><td class="memItemLeft" align="right" valign="top">override void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="classPurrNet_1_1SyncDictionary.html#a17ef5ca2f5023e39f7d74d9b9873240c">OnSpawn</a> ()</td></tr>
+<tr class="separator:a17ef5ca2f5023e39f7d74d9b9873240c"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a0ded2eec6332d707adb578e33fbc7568"><td class="memItemLeft" align="right" valign="top">override void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="classPurrNet_1_1SyncDictionary.html#a0ded2eec6332d707adb578e33fbc7568">OnDespawned</a> ()</td></tr>
+<tr class="separator:a0ded2eec6332d707adb578e33fbc7568"><td class="memSeparator" colspan="2">&#160;</td></tr>
 <tr class="memitem:a03bff9c393c6ed0151ff77d66be88a1e"><td class="memItemLeft" align="right" valign="top">override void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="classPurrNet_1_1SyncDictionary.html#a03bff9c393c6ed0151ff77d66be88a1e">OnPoolReset</a> ()</td></tr>
 <tr class="memdesc:a03bff9c393c6ed0151ff77d66be88a1e"><td class="mdescLeft">&#160;</td><td class="mdescRight">Called when this object is put back into the pool. Use this to reset any values for the next spawn.   <a href="classPurrNet_1_1SyncDictionary.html#a03bff9c393c6ed0151ff77d66be88a1e">More...</a><br /></td></tr>
 <tr class="separator:a03bff9c393c6ed0151ff77d66be88a1e"><td class="memSeparator" colspan="2">&#160;</td></tr>
@@ -165,12 +170,11 @@ bool&#160;</td><td class="memItemRight" valign="bottom"><b>Contains</b> (KeyValu
 <tr class="memitem:a012acf02f1e176a3c9e04ef7196fb343"><td class="memItemLeft" align="right" valign="top"><a id="a012acf02f1e176a3c9e04ef7196fb343" name="a012acf02f1e176a3c9e04ef7196fb343"></a>
 void&#160;</td><td class="memItemRight" valign="bottom"><b>CopyTo</b> (KeyValuePair&lt; TKey, TValue &gt;[] array, int arrayIndex)</td></tr>
 <tr class="separator:a012acf02f1e176a3c9e04ef7196fb343"><td class="memSeparator" colspan="2">&#160;</td></tr>
-<tr class="memitem:a449b705d41eb7c32628e5d879d345991"><td class="memItemLeft" align="right" valign="top"><a id="a449b705d41eb7c32628e5d879d345991" name="a449b705d41eb7c32628e5d879d345991"></a>
-IEnumerator&lt; KeyValuePair&lt; TKey, TValue &gt; &gt;&#160;</td><td class="memItemRight" valign="bottom"><b>GetEnumerator</b> ()</td></tr>
-<tr class="separator:a449b705d41eb7c32628e5d879d345991"><td class="memSeparator" colspan="2">&#160;</td></tr>
-<tr class="memitem:aeabbcd2cb9f99edd64ed2e22c8655bf3"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="classPurrNet_1_1SyncDictionary.html#aeabbcd2cb9f99edd64ed2e22c8655bf3">OnTick</a> (float delta)</td></tr>
-<tr class="memdesc:aeabbcd2cb9f99edd64ed2e22c8655bf3"><td class="mdescLeft">&#160;</td><td class="mdescRight">Similar to FixedUpdate but tailored for networked objects and it's tick system.   <a href="classPurrNet_1_1SyncDictionary.html#aeabbcd2cb9f99edd64ed2e22c8655bf3">More...</a><br /></td></tr>
-<tr class="separator:aeabbcd2cb9f99edd64ed2e22c8655bf3"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:abb325ee6727283cfcc6e694020718be4"><td class="memItemLeft" align="right" valign="top"><a id="abb325ee6727283cfcc6e694020718be4" name="abb325ee6727283cfcc6e694020718be4"></a>
+Dictionary&lt; TKey, TValue &gt;.Enumerator&#160;</td><td class="memItemRight" valign="bottom"><b>GetEnumerator</b> ()</td></tr>
+<tr class="separator:abb325ee6727283cfcc6e694020718be4"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a61c5c9a642e7f945e34259416b8e9ee9"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="classPurrNet_1_1SyncDictionary.html#a61c5c9a642e7f945e34259416b8e9ee9">OnTick</a> ()</td></tr>
+<tr class="separator:a61c5c9a642e7f945e34259416b8e9ee9"><td class="memSeparator" colspan="2">&#160;</td></tr>
 <tr class="memitem:ae438a185fffcb8fc3712274c4b722363"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="classPurrNet_1_1SyncDictionary.html#ae438a185fffcb8fc3712274c4b722363">SetDirty</a> (TKey key)</td></tr>
 <tr class="memdesc:ae438a185fffcb8fc3712274c4b722363"><td class="mdescLeft">&#160;</td><td class="mdescRight">Forces the dictionary to be synced again at the given key. Good for when you modify something inside a value   <a href="classPurrNet_1_1SyncDictionary.html#ae438a185fffcb8fc3712274c4b722363">More...</a><br /></td></tr>
 <tr class="separator:ae438a185fffcb8fc3712274c4b722363"><td class="memSeparator" colspan="2">&#160;</td></tr>
@@ -267,9 +271,9 @@ virtual void&#160;</td><td class="memItemRight" valign="bottom"><b>OnInitializeM
 virtual void&#160;</td><td class="memItemRight" valign="bottom"><b>PromoteToServer</b> ()</td></tr>
 <tr class="memdesc:a1370d458228d460a3bc2ce33610555ed inherit pub_methods_classPurrNet_1_1NetworkModule"><td class="mdescLeft">&#160;</td><td class="mdescRight">Promotes the <a class="el" href="classPurrNet_1_1NetworkIdentity.html">NetworkIdentity</a> instance to function as a server entity. This is used for host-migration, when a client is promoted to host. Use this to ensure client has everything it needs to function as server.  <br /></td></tr>
 <tr class="separator:a1370d458228d460a3bc2ce33610555ed inherit pub_methods_classPurrNet_1_1NetworkModule"><td class="memSeparator" colspan="2">&#160;</td></tr>
-<tr class="memitem:ab7dd1e1daa082b614c6cf45ad77e271b"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="interfacePurrNet_1_1ITick.html#ab7dd1e1daa082b614c6cf45ad77e271b">OnTick</a> (float delta)</td></tr>
-<tr class="memdesc:ab7dd1e1daa082b614c6cf45ad77e271b"><td class="mdescLeft">&#160;</td><td class="mdescRight">Similar to FixedUpdate but tailored for networked objects and it's tick system.   <a href="interfacePurrNet_1_1ITick.html#ab7dd1e1daa082b614c6cf45ad77e271b">More...</a><br /></td></tr>
-<tr class="separator:ab7dd1e1daa082b614c6cf45ad77e271b"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:aa99862f0388d807279639df059067ffa"><td class="memItemLeft" align="right" valign="top"><a id="aa99862f0388d807279639df059067ffa" name="aa99862f0388d807279639df059067ffa"></a>
+void&#160;</td><td class="memItemRight" valign="bottom"><b>OnTick</b> ()</td></tr>
+<tr class="separator:aa99862f0388d807279639df059067ffa"><td class="memSeparator" colspan="2">&#160;</td></tr>
 </table><table class="memberdecls">
 <tr class="heading"><td colspan="2"><h2 class="groupheader"><a id="properties" name="properties"></a>
 Properties</h2></td></tr>
@@ -438,6 +442,33 @@ static string&#160;</td><td class="memItemRight" valign="bottom"><b>GetPermissio
 </div>
 </div>
 <h2 class="groupheader">Member Function Documentation</h2>
+<a id="a0ded2eec6332d707adb578e33fbc7568" name="a0ded2eec6332d707adb578e33fbc7568"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a0ded2eec6332d707adb578e33fbc7568">&#9670;&#160;</a></span>OnDespawned()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">override void <a class="el" href="classPurrNet_1_1SyncDictionary.html">PurrNet.SyncDictionary</a>&lt; TKey, TValue &gt;.OnDespawned </td>
+          <td>(</td>
+          <td class="paramname"></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel">virtual</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p>Reimplemented from <a class="el" href="classPurrNet_1_1NetworkModule.html">PurrNet.NetworkModule</a>.</p>
+
+</div>
+</div>
 <a id="ab581e3e06db1e460b90bbe85ee7c4bae" name="ab581e3e06db1e460b90bbe85ee7c4bae"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#ab581e3e06db1e460b90bbe85ee7c4bae">&#9670;&#160;</a></span>OnObserverAdded()</h2>
 
@@ -514,6 +545,33 @@ static string&#160;</td><td class="memItemRight" valign="bottom"><b>GetPermissio
 
 </div>
 </div>
+<a id="a17ef5ca2f5023e39f7d74d9b9873240c" name="a17ef5ca2f5023e39f7d74d9b9873240c"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a17ef5ca2f5023e39f7d74d9b9873240c">&#9670;&#160;</a></span>OnSpawn()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">override void <a class="el" href="classPurrNet_1_1SyncDictionary.html">PurrNet.SyncDictionary</a>&lt; TKey, TValue &gt;.OnSpawn </td>
+          <td>(</td>
+          <td class="paramname"></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel">virtual</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p>Reimplemented from <a class="el" href="classPurrNet_1_1NetworkModule.html">PurrNet.NetworkModule</a>.</p>
+
+</div>
+</div>
 <a id="a81c8fbcda137961be0d98849997fccec" name="a81c8fbcda137961be0d98849997fccec"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#a81c8fbcda137961be0d98849997fccec">&#9670;&#160;</a></span>OnSpawnSent()</h2>
 
@@ -543,8 +601,8 @@ static string&#160;</td><td class="memItemRight" valign="bottom"><b>GetPermissio
 
 </div>
 </div>
-<a id="aeabbcd2cb9f99edd64ed2e22c8655bf3" name="aeabbcd2cb9f99edd64ed2e22c8655bf3"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#aeabbcd2cb9f99edd64ed2e22c8655bf3">&#9670;&#160;</a></span>OnTick()</h2>
+<a id="a61c5c9a642e7f945e34259416b8e9ee9" name="a61c5c9a642e7f945e34259416b8e9ee9"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a61c5c9a642e7f945e34259416b8e9ee9">&#9670;&#160;</a></span>OnTick()</h2>
 
 <div class="memitem">
 <div class="memproto">
@@ -552,22 +610,13 @@ static string&#160;</td><td class="memItemRight" valign="bottom"><b>GetPermissio
         <tr>
           <td class="memname">void <a class="el" href="classPurrNet_1_1SyncDictionary.html">PurrNet.SyncDictionary</a>&lt; TKey, TValue &gt;.OnTick </td>
           <td>(</td>
-          <td class="paramtype">float&#160;</td>
-          <td class="paramname"><em>delta</em></td><td>)</td>
+          <td class="paramname"></td><td>)</td>
           <td></td>
         </tr>
       </table>
 </div><div class="memdoc">
 
-<p>Similar to FixedUpdate but tailored for networked objects and it's tick system.  </p>
-<dl class="params"><dt>Parameters</dt><dd>
-  <table class="params">
-    <tr><td class="paramname">delta</td><td></td></tr>
-  </table>
-  </dd>
-</dl>
-
-<p>Implements <a class="el" href="interfacePurrNet_1_1ITick.html#ab7dd1e1daa082b614c6cf45ad77e271b">PurrNet.ITick</a>.</p>
+<p>Implements <a class="el" href="interfacePurrNet_1_1ITickListener.html">PurrNet.ITickListener</a>.</p>
 
 </div>
 </div>

@@ -6,7 +6,6 @@ var classPurrNet_1_1SyncList =
     [ "OnObserverAdded", "classPurrNet_1_1SyncList.html#a6dd58d36b1f7bbf2811f09852eb4d87e", null ],
     [ "OnPoolReset", "classPurrNet_1_1SyncList.html#a70c659495f425728fd25762a866d558d", null ],
     [ "OnSpawnSent", "classPurrNet_1_1SyncList.html#ab50ac2bf9ce32afd6fb47eacbe311b9c", null ],
-    [ "OnTick", "classPurrNet_1_1SyncList.html#a1034e40dfc40ac14dba223833e773920", null ],
     [ "Remove", "classPurrNet_1_1SyncList.html#a620762d9aa349c0dd0316e2c55134dd5", null ],
     [ "RemoveAt", "classPurrNet_1_1SyncList.html#a2d4d5daed1bc6c261d940d12a0dda411", null ],
     [ "SetDirty", "classPurrNet_1_1SyncList.html#a2d66eec69e15202028625ea29ebaa61f", null ],

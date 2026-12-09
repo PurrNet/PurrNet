@@ -6,7 +6,6 @@ var classPurrNet_1_1SyncDictionary =
     [ "OnObserverAdded", "classPurrNet_1_1SyncDictionary.html#ab581e3e06db1e460b90bbe85ee7c4bae", null ],
     [ "OnPoolReset", "classPurrNet_1_1SyncDictionary.html#a03bff9c393c6ed0151ff77d66be88a1e", null ],
     [ "OnSpawnSent", "classPurrNet_1_1SyncDictionary.html#a81c8fbcda137961be0d98849997fccec", null ],
-    [ "OnTick", "classPurrNet_1_1SyncDictionary.html#aeabbcd2cb9f99edd64ed2e22c8655bf3", null ],
     [ "Remove", "classPurrNet_1_1SyncDictionary.html#a9ee86cc0cbbee6517e92ac4f0ea5892a", null ],
     [ "SetDirty", "classPurrNet_1_1SyncDictionary.html#ae438a185fffcb8fc3712274c4b722363", null ],
     [ "ToDictionary", "classPurrNet_1_1SyncDictionary.html#a63674915a07cf05acf7d7207f93aa6f8", null ],

@@ -56,10 +56,10 @@ var NAVTREEINDEX =
 "classPurrNet_1_1NetworkManager.html#acee5e0b3e1be1528054a5d525aa1a650",
 "classPurrNet_1_1NetworkTransformSyncStrategy.html#aadaf278c36002aa2a8ca4c0c6b84f431",
 "classPurrNet_1_1StateMachine_1_1StateNode.html#ab125dd959bda0692dc9de551ac03b9a6",
-"classPurrNet_1_1Transports_1_1PeerInfo.html",
-"interfacePurrNet_1_1INetworkTransform.html#aa5130a3bbf63a6b9dddc799376312a64",
-"structPurrNet_1_1Modules_1_1PoolPair.html#a09db2dc0d9849e98fe479272e153b8a3",
-"structPurrNet_1_1RpcRules.html"
+"classPurrNet_1_1Transports_1_1PurrTransport.html#a0c47cd871f2e618c438dbc0579685093",
+"interfacePurrNet_1_1INetworkTransform.html#add578efc6f2d8c5c210bac2b9ef3972f",
+"structPurrNet_1_1Modules_1_1RPCPacketPacker.html",
+"structPurrNet_1_1SpawnPoint.html"
 ];
 
 var SYNCONMSG = 'click to disable panel synchronisation';
