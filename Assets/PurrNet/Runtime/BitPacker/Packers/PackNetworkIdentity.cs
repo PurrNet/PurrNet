@@ -201,14 +201,14 @@ namespace PurrNet
                 trs = null;
                 return;
             }
-            var isSpawned = Packer<bool>.Read(packer);
+            var isSpawned = packer.ReadBit();
 
             if (!isSpawned)
             {
-                var useFallback = Packer<bool>.Read(packer);
+                var useFallback = packer.ReadBit();
                 if (useFallback)
                 {
-                    var isTrs = Packer<bool>.Read(packer);
+                    var isTrs = packer.ReadBit();
                     if (isTrs)
                     {
                         Packer.ReadAsNetworkAsset(packer, ref trs);
@@ -236,24 +236,30 @@ namespace PurrNet
             Packer<NetworkID>.Read(packer, ref id);
             Packer<DisposableList<int>>.Read(packer, ref invPath);
 
-            var networkManager = NetworkManager.main;
-
-            if (!networkManager)
+            try
             {
-                trs = null;
-                return;
-            }
+                var networkManager = NetworkManager.main;
 
-            if (!networkManager.TryGetModule<HierarchyFactory>(networkManager.isServer, out var module) ||
-                !module.TryGetIdentity(sceneId, id, out var result))
+                if (!networkManager)
+                {
+                    trs = null;
+                    return;
+                }
+
+                if (!networkManager.TryGetModule<HierarchyFactory>(networkManager.isServer, out var module) ||
+                    !module.TryGetIdentity(sceneId, id, out var result))
+                {
+                    trs = null;
+                    return;
+                }
+
+                var root = result.transform;
+                trs = WalkThePath(root, invPath);
+            }
+            finally
             {
-                trs = null;
-                return;
+                invPath.Dispose();
             }
-
-            var root = result.transform;
-            trs = WalkThePath(root, invPath);
-            invPath.Dispose();
         }
 
         [UsedByIL]
@@ -280,11 +286,7 @@ namespace PurrNet
         [UsedByIL]
         public static void ReadIdentity<T>(this BitPacker packer, ref T value) where T : NetworkIdentity
         {
-            bool hasValue = false;
-
-            Packer<bool>.Read(packer, ref hasValue);
-
-            if (!hasValue)
+            if (!packer.ReadBit())
             {
                 value = null;
                 return;

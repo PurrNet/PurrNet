@@ -17,8 +17,12 @@ namespace PurrNet.Modules
 
     internal struct DeltaBatch : IPackedAuto
     {
-        public PackedInt bitCount;
-        public BitPacker data;
+        public BitData data;
+    }
+
+    internal struct DeltaCleanupBatch : IPackedAuto
+    {
+        public BitData data;
     }
 
     internal struct DeltaAcknowledge : IPackedAuto

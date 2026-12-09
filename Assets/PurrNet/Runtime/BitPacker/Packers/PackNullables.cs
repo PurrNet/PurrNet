@@ -1,31 +1,55 @@
-﻿namespace PurrNet.Packing
+﻿using System.Runtime.CompilerServices;
+
+namespace PurrNet.Packing
 {
     public static class PackNullables
     {
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static bool WriteDeltaNullable<T>(BitPacker packer, T? oldvalue, T? newvalue) where T : struct
         {
-            int flagPos = packer.AdvanceBits(1);
+            bool oldHas = oldvalue.HasValue;
+            bool newHas = newvalue.HasValue;
 
-            bool hasChanged = DeltaPackInteger.WriteBool(packer, oldvalue.HasValue, newvalue.HasValue);
+            if (!oldHas && !newHas)
+            {
+                packer.WriteBit(false);
+                return false;
+            }
 
-            if (newvalue.HasValue)
-                hasChanged = DeltaPacker<T>.Write(packer, oldvalue.GetValueOrDefault(), newvalue.GetValueOrDefault()) || hasChanged;
+            if (oldHas != newHas)
+            {
+                // changed = true (bit 0), hasValue changed = true (bit 1)
+                packer.WriteBits(0b11UL, 2);
+                if (newHas)
+                    DeltaPacker<T>.Write(packer, default, newvalue.GetValueOrDefault());
+                return true;
+            }
 
-            packer.WriteAt(flagPos, hasChanged);
+            // Both have values: changed bit depends on inner value delta
+            int flagPos = packer.AdvanceBits(2);
+            bool hasChanged = DeltaPacker<T>.Write(packer, oldvalue.GetValueOrDefault(), newvalue.GetValueOrDefault());
 
-            if (!hasChanged)
-                packer.SetBitPosition(flagPos + 1);
+            if (hasChanged)
+            {
+                // bit 0 = 1 (changed), bit 1 = 0 (hasValue unchanged)
+                packer.WriteAt(flagPos, true);
+                packer.WriteAt(flagPos + 1, false);
+                return true;
+            }
 
-            return hasChanged;
+            packer.WriteAt(flagPos, false);
+            packer.SetBitPosition(flagPos + 1);
+            return false;
         }
 
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static void ReadDeltaNullable<T>(BitPacker packer, T? oldvalue, ref T? value) where T : struct
         {
-            bool hasChanged = packer.ReadBit();
-
-            if (!hasChanged)
+            if (!packer.ReadBit())
             {
-                value = Packer.Copy(oldvalue);
+                value = RuntimeHelpers.IsReferenceOrContainsReferences<T>()
+                    ? Packer.Copy(oldvalue)
+                    : oldvalue;
                 return;
             }
 

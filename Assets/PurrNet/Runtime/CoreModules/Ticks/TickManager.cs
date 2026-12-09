@@ -183,8 +183,9 @@ namespace PurrNet.Modules
 
         public void Update()
         {
-            HandleTick();
-            floatingPoint = (Time.unscaledTimeAsDouble - _lastTickTime) / (tickDeltaDouble * _tickPacingScale);
+            double now = Time.unscaledTimeAsDouble;
+            HandleTick(now);
+            floatingPoint = (now - _lastTickTime) / (tickDeltaDouble * _tickPacingScale);
 
             if (_networkManager.isServer || !_networkManager.isClient)
                 return;
@@ -194,19 +195,20 @@ namespace PurrNet.Modules
             if (!rules)
                 return;
 
-            if (_lastSyncTime + rules.GetSyncedTickUpdateInterval() < Time.unscaledTime)
+            float nowFloat = (float)now;
+            if (_lastSyncTime + rules.GetSyncedTickUpdateInterval() < nowFloat)
             {
-                _lastSyncTime = Time.unscaledTime;
+                _lastSyncTime = nowFloat;
                 HandleTickSync();
             }
         }
 
-        private void HandleTick()
+        private void HandleTick(double now)
         {
             int ticksHandled = 0;
             double interval = tickDeltaDouble * _tickPacingScale;
 
-            while (_lastTickTime + interval <= Time.unscaledTimeAsDouble)
+            while (_lastTickTime + interval <= now)
             {
                 _lastTickTime += interval;
                 _syncedTick++;
@@ -215,7 +217,7 @@ namespace PurrNet.Modules
 
                 bool triggerNormalTicks = ticksHandled < _maxTicksPerFrame;
                 hasQueuedTicks = ticksHandled + 1 < _maxTicksPerFrame &&
-                                 _lastTickTime + interval <= Time.unscaledTimeAsDouble;
+                                 _lastTickTime + interval <= now;
 
                 if (triggerNormalTicks)
                     onPreTick?.Invoke();
@@ -312,7 +314,7 @@ namespace PurrNet.Modules
                 _broadcaster.SendToServer(new TickManagerRequestLocalTick
                 {
                     requestTime = requestSendTime
-                });
+                }, Channel.Unreliable);
             }
             catch
             {
@@ -335,7 +337,7 @@ namespace PurrNet.Modules
                 tick = localTick
             };
 
-            _broadcaster.Send(conn, packet);
+            _broadcaster.Send(conn, packet, Channel.Unreliable);
         }
     }
 

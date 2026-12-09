@@ -97,7 +97,6 @@ namespace PurrNet.Packing
             int lengthInt = DeserializationLimits.ValidateBitLength(packer, length.value);
             int origin = packer.AdvanceBits(lengthInt);
             data = new BitData(packer, origin, lengthInt);
-            packer.EnsurePadding();
         }
 
         [UsedByIL]

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Reflection;
 using PurrNet.Logging;
+using PurrNet.Utils;
 
 namespace PurrNet.Packing
 {
@@ -29,8 +30,6 @@ namespace PurrNet.Packing
         {
             _readMethods.TryAdd(type, method);
         }
-
-        static readonly object[] _args = new object[3];
 
         static bool WriteUnpacked(BitPacker packer, Type type, object oldValue, object newValue)
         {
@@ -63,17 +62,29 @@ namespace PurrNet.Packing
 
             try
             {
-                _args[0] = packer;
-                _args[1] = oldValue;
-                _args[2] = newValue;
-                var res = Packer.ResolveMethod(method).Invoke(null, _args);
-                if (res is bool result)
-                {
-                    return result;
-                }
+                if (method is ObjectDeltaWriteFunc fastWrite)
+                    return fastWrite(oldValue, newValue, packer);
 
-                PurrLogger.LogError($"Delta writer for type '{type}' did not return a boolean value.");
-                return false;
+                var args = PreciseArrayPool<object>.Rent(3);
+                try
+                {
+                    args[0] = packer;
+                    args[1] = oldValue;
+                    args[2] = newValue;
+                    var res = Packer.ResolveMethod(method).Invoke(null, args);
+                    if (res is bool result)
+                        return result;
+
+                    PurrLogger.LogError($"Delta writer for type '{type}' did not return a boolean value.");
+                    return false;
+                }
+                finally
+                {
+                    args[0] = null;
+                    args[1] = null;
+                    args[2] = null;
+                    PreciseArrayPool<object>.Return(args);
+                }
             }
             catch (Exception e)
             {
@@ -92,11 +103,28 @@ namespace PurrNet.Packing
 
             try
             {
-                _args[0] = packer;
-                _args[1] = oldValue;
-                _args[2] = newValue;
-                Packer.ResolveMethod(method).Invoke(null, _args);
-                newValue = _args[2];
+                if (method is ObjectDeltaReadFunc fastRead)
+                {
+                    fastRead(oldValue, ref newValue, packer);
+                    return;
+                }
+
+                var args = PreciseArrayPool<object>.Rent(3);
+                try
+                {
+                    args[0] = packer;
+                    args[1] = oldValue;
+                    args[2] = newValue;
+                    Packer.ResolveMethod(method).Invoke(null, args);
+                    newValue = args[2];
+                }
+                finally
+                {
+                    args[0] = null;
+                    args[1] = null;
+                    args[2] = null;
+                    PreciseArrayPool<object>.Return(args);
+                }
             }
             catch (Exception e)
             {

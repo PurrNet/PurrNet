@@ -12,7 +12,7 @@ namespace PurrNet.Packing
         [UsedByIL]
         public static void RegisterHashSet<T>()
         {
-            Packer<HashSet<T>>.RegisterWriter(WriteCollection);
+            Packer<HashSet<T>>.RegisterWriter(WriteHashSet);
             Packer<HashSet<T>>.RegisterReader(ReadHashSet);
 
             PurrEquality<HashSet<T>>.OverrideDefault(new HashsetComparator<T>());
@@ -21,7 +21,7 @@ namespace PurrNet.Packing
         [UsedByIL]
         public static void RegisterList<T>()
         {
-            Packer<List<T>>.RegisterWriter(WriteList);
+            Packer<List<T>>.RegisterWriter(WriteListConcrete);
             Packer<List<T>>.RegisterReader(ReadList);
 
             DeltaPacker<List<T>>.RegisterWriter(WriteDeltaList);
@@ -33,10 +33,10 @@ namespace PurrNet.Packing
         [UsedByIL]
         public static void RegisterArray<T>()
         {
-            Packer<T[]>.RegisterWriter(WriteList);
+            Packer<T[]>.RegisterWriter(WriteArray);
             Packer<T[]>.RegisterReader(ReadArray);
 
-            DeltaPacker<T[]>.RegisterWriter(WriteDeltaList);
+            DeltaPacker<T[]>.RegisterWriter(WriteDeltaArray);
             DeltaPacker<T[]>.RegisterReader(ReadDeltaArray);
 
             PurrEquality<T[]>.OverrideDefault(new ArrayComparator<T>());
@@ -159,10 +159,19 @@ namespace PurrNet.Packing
             }
 
             packer.WriteBit(true);
-            Packer<Size>.Write(packer, value.Count);
+            int count = value.Count;
+            Packer<Size>.Write(packer, count);
 
-            for (int i = 0; i < value.Count; i++)
-                Packer<T>.Write(packer, value[i]);
+            if (typeof(T) == typeof(byte) && count > 0)
+            {
+                var bytes = (byte[])(object)value.array;
+                packer.WriteBytes(bytes.AsSpan(0, count));
+                return;
+            }
+
+            var write = Packer<T>.WriteFunc;
+            for (int i = 0; i < count; i++)
+                write(packer, value[i]);
         }
 
         [UsedByIL]
@@ -205,11 +214,20 @@ namespace PurrNet.Packing
 
             try
             {
-                for (int i = 0; i < length; i++)
+                if (typeof(T) == typeof(byte) && length > 0)
                 {
-                    T item = default;
-                    Packer<T>.Read(packer, ref item);
-                    value[i] = item;
+                    var bytes = (byte[])(object)value.array;
+                    packer.ReadBytes(bytes.AsSpan(0, length));
+                }
+                else
+                {
+                    var read = Packer<T>.ReadFunc;
+                    for (int i = 0; i < length; i++)
+                    {
+                        T item = default;
+                        read(packer, ref item);
+                        value[i] = item;
+                    }
                 }
             }
             catch
@@ -411,22 +429,33 @@ namespace PurrNet.Packing
             }
         }
 
-        private static bool WriteDeltaList<T>(BitPacker packer, IList<T> oldvalue, IList<T> newvalue)
+        private static bool WriteDeltaList<T>(BitPacker packer, List<T> oldvalue, List<T> newvalue)
         {
             bool areEqual = Packer.AreEqual(oldvalue, newvalue);
 
-            Packer<bool>.Write(packer, areEqual);
+            packer.WriteBit(areEqual);
 
             if (!areEqual)
-                WriteList(packer, newvalue);
+                WriteListConcrete(packer, newvalue);
+
+            return !areEqual;
+        }
+
+        private static bool WriteDeltaArray<T>(BitPacker packer, T[] oldvalue, T[] newvalue)
+        {
+            bool areEqual = Packer.AreEqual(oldvalue, newvalue);
+
+            packer.WriteBit(areEqual);
+
+            if (!areEqual)
+                WriteArray(packer, newvalue);
 
             return !areEqual;
         }
 
         private static void ReadDeltaArray<T>(BitPacker packer, T[] oldvalue, ref T[] value)
         {
-            bool areEqual = default;
-            packer.Read(ref areEqual);
+            bool areEqual = packer.ReadBit();
 
             if (!areEqual)
                 ReadArray(packer, ref value);
@@ -435,12 +464,30 @@ namespace PurrNet.Packing
 
         private static void ReadDeltaList<T>(BitPacker packer, List<T> oldvalue, ref List<T> value)
         {
-            bool areEqual = default;
-            packer.Read(ref areEqual);
+            bool areEqual = packer.ReadBit();
 
             if (!areEqual)
                 ReadList(packer, ref value);
             else value = Packer.Copy(oldvalue);
+        }
+
+        [UsedByIL]
+        public static void WriteHashSet<T>(this BitPacker packer, HashSet<T> value)
+        {
+            if (value == null)
+            {
+                packer.WriteBit(false);
+                return;
+            }
+
+            packer.WriteBit(true);
+
+            int length = value.Count;
+            packer.WriteInteger(length, 31);
+
+            var write = Packer<T>.WriteFunc;
+            foreach (var v in value)
+                write(packer, v);
         }
 
         [UsedByIL]
@@ -457,15 +504,15 @@ namespace PurrNet.Packing
             int length = value.Count;
             packer.WriteInteger(length, 31);
 
+            var write = Packer<T>.WriteFunc;
             foreach (var v in value)
-                Packer<T>.Write(packer, v);
+                write(packer, v);
         }
 
         [UsedByIL]
         public static void ReadHashSet<T>(this BitPacker packer, ref HashSet<T> value)
         {
-            bool hasValue = default;
-            packer.Read(ref hasValue);
+            bool hasValue = packer.ReadBit();
 
             if (!hasValue)
             {
@@ -482,10 +529,11 @@ namespace PurrNet.Packing
                 value = new HashSet<T>(DeserializationLimits.ClampCapacity(packer, (int)length));
             else value.Clear();
 
+            var read = Packer<T>.ReadFunc;
             for (int i = 0; i < length; i++)
             {
                 T item = default;
-                Packer<T>.Read(packer, ref item);
+                read(packer, ref item);
                 try
                 {
                     value.Add(item);
@@ -495,6 +543,50 @@ namespace PurrNet.Packing
                     Debug.LogException(e);
                 }
             }
+        }
+
+        [UsedByIL]
+        public static void WriteListConcrete<T>(this BitPacker packer, List<T> value)
+        {
+            if (value == null)
+            {
+                packer.WriteBit(false);
+                return;
+            }
+
+            packer.WriteBit(true);
+
+            int length = value.Count;
+            packer.WriteInteger(length, 31);
+
+            var write = Packer<T>.WriteFunc;
+            for (int i = 0; i < length; i++)
+                write(packer, value[i]);
+        }
+
+        [UsedByIL]
+        public static void WriteArray<T>(this BitPacker packer, T[] value)
+        {
+            if (value == null)
+            {
+                packer.WriteBit(false);
+                return;
+            }
+
+            packer.WriteBit(true);
+
+            int length = value.Length;
+            packer.WriteInteger(length, 31);
+
+            if (typeof(T) == typeof(byte) && length > 0)
+            {
+                packer.WriteBytes((byte[])(object)value);
+                return;
+            }
+
+            var write = Packer<T>.WriteFunc;
+            for (int i = 0; i < length; i++)
+                write(packer, value[i]);
         }
 
         [UsedByIL]
@@ -511,15 +603,15 @@ namespace PurrNet.Packing
             int length = value.Count;
             packer.WriteInteger(length, 31);
 
+            var write = Packer<T>.WriteFunc;
             for (int i = 0; i < length; i++)
-                Packer<T>.Write(packer, value[i]);
+                write(packer, value[i]);
         }
 
         [UsedByIL]
         public static void ReadList<T>(this BitPacker packer, ref List<T> value)
         {
-            bool hasValue = default;
-            packer.Read(ref hasValue);
+            bool hasValue = packer.ReadBit();
 
             if (!hasValue)
             {
@@ -536,10 +628,11 @@ namespace PurrNet.Packing
                 value = new List<T>(DeserializationLimits.ClampCapacity(packer, (int)length));
             else value.Clear();
 
+            var read = Packer<T>.ReadFunc;
             for (int i = 0; i < length; i++)
             {
                 T item = default;
-                Packer<T>.Read(packer, ref item);
+                read(packer, ref item);
                 value.Add(item);
             }
         }
@@ -547,8 +640,7 @@ namespace PurrNet.Packing
         [UsedByIL]
         public static void ReadArray<T>(this BitPacker packer, ref T[] value)
         {
-            bool hasValue = default;
-            packer.Read(ref hasValue);
+            bool hasValue = packer.ReadBit();
 
             if (!hasValue)
             {
@@ -560,20 +652,22 @@ namespace PurrNet.Packing
 
             packer.ReadInteger(ref length, 31);
 
-            if (length == -1)
+            DeserializationLimits.ValidateCollectionLength<T>(length);
+            int intLength = (int)length;
+            if (value == null)
+                value = new T[intLength];
+            else if (value.Length != intLength)
+                Array.Resize(ref value, intLength);
+
+            if (typeof(T) == typeof(byte) && intLength > 0)
             {
-                value = null;
+                packer.ReadBytes((byte[])(object)value);
                 return;
             }
 
-            DeserializationLimits.ValidateCollectionLength<T>(length);
-            if (value == null)
-                value = new T[length];
-            else if (value.Length != length)
-                Array.Resize(ref value, (int)length);
-
-            for (int i = 0; i < length; i++)
-                Packer<T>.Read(packer, ref value[i]);
+            var read = Packer<T>.ReadFunc;
+            for (int i = 0; i < intLength; i++)
+                read(packer, ref value[i]);
         }
     }
 }

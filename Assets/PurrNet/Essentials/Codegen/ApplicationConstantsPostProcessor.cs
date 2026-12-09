@@ -14,7 +14,7 @@ namespace PurrNet.Essentials.Codegen
     {
         const string ASSEMBLY_NAME = "PurrNet.Essentials.Runtime";
         const string TYPE_NAME = "PurrNet.Essentials.ApplicationConstants";
-        const string SAVE_PATH = "./ProjectSettings/ApplicationConstants.json";
+        const string SAVE_PATH = "ProjectSettings/ApplicationConstants.json";
 
         public override ILPostProcessor GetInstance() => this;
 
@@ -23,14 +23,15 @@ namespace PurrNet.Essentials.Codegen
             return compiledAssembly.Name == ASSEMBLY_NAME;
         }
 
-        static Dictionary<string, string> ReadConstants()
+        static Dictionary<string, string> ReadConstants(ICompiledAssembly compiledAssembly)
         {
             var constants = new Dictionary<string, string>();
+            var path = PurrProjectPaths.Resolve(SAVE_PATH, compiledAssembly.References);
 
-            if (!File.Exists(SAVE_PATH))
+            if (!File.Exists(path))
                 return constants;
 
-            PurrJson.ReadStringMap(File.ReadAllText(SAVE_PATH), constants);
+            PurrJson.ReadStringMap(File.ReadAllText(path), constants);
             return constants;
         }
 
@@ -46,7 +47,7 @@ namespace PurrNet.Essentials.Codegen
 
             try
             {
-                var constants = ReadConstants();
+                var constants = ReadConstants(compiledAssembly);
 
                 if (constants.Count == 0)
                     return null!;

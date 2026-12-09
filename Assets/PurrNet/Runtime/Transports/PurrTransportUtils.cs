@@ -481,14 +481,68 @@ namespace PurrNet.Transports
             return JsonUtility.FromJson<Relayers>(response);
         }
 
+        const string BEST_RELAY_KEY = "PurrNet.BestRelay.";
+        static readonly Dictionary<string, RelayServer> _bestRelays = new Dictionary<string, RelayServer>();
+
+        static bool TryRecallBestRelay(string masterServer, out RelayServer server)
+        {
+            if (_bestRelays.TryGetValue(masterServer, out server))
+                return true;
+#if UNITY_EDITOR
+            var json = UnityEditor.SessionState.GetString(BEST_RELAY_KEY + masterServer, null);
+            if (!string.IsNullOrEmpty(json))
+            {
+                server = JsonUtility.FromJson<RelayServer>(json);
+                return true;
+            }
+#endif
+            return false;
+        }
+
+        static void RememberBestRelay(string masterServer, RelayServer server)
+        {
+            _bestRelays[masterServer] = server;
+#if UNITY_EDITOR
+            UnityEditor.SessionState.SetString(BEST_RELAY_KEY + masterServer, JsonUtility.ToJson(server));
+#endif
+        }
+
+        static void ForgetBestRelay(string masterServer)
+        {
+            _bestRelays.Remove(masterServer);
+#if UNITY_EDITOR
+            UnityEditor.SessionState.EraseString(BEST_RELAY_KEY + masterServer);
+#endif
+        }
+
+        static async Task RefreshBestRelay(string masterServer)
+        {
+            try
+            {
+                RememberBestRelay(masterServer, await ActualGetRelayServerAsync(masterServer));
+            }
+            catch
+            {
+                ForgetBestRelay(masterServer);
+            }
+        }
+
         public static async Task<RelayServer> GetRelayServerAsync(string masterServer, CancellationTokenSource cts)
         {
-            return await Retry<RelayServer>(10, () => ActualGetRelayServerAsync(masterServer), cts);
+            if (TryRecallBestRelay(masterServer, out var remembered))
+            {
+                _ = RefreshBestRelay(masterServer);
+                return remembered;
+            }
+
+            var server = await Retry<RelayServer>(10, () => ActualGetRelayServerAsync(masterServer), cts);
+            RememberBestRelay(masterServer, server);
+            return server;
         }
 
         public static async Task<RelayServer> ActualGetRelayServerAsync(string masterServer)
         {
-            var measured = await MeasureRelayServersAsync(masterServer);
+            var measured = await MeasureRelayServersAsync(masterServer, true);
             float minPing = float.MaxValue;
             RelayServer result = default;
             Exception lastError = null;
@@ -520,7 +574,12 @@ namespace PurrNet.Transports
             public Exception error;
         }
 
-        public static async Task<List<RelayMeasurement>> MeasureRelayServersAsync(string masterServer)
+        public static Task<List<RelayMeasurement>> MeasureRelayServersAsync(string masterServer)
+        {
+            return MeasureRelayServersAsync(masterServer, false);
+        }
+
+        static async Task<List<RelayMeasurement>> MeasureRelayServersAsync(string masterServer, bool nearestOnly)
         {
             if (!masterServer.EndsWith("/"))
                 masterServer += "/";
@@ -533,7 +592,29 @@ namespace PurrNet.Transports
             var tasks = new List<Task<RelayMeasurement>>(servers.servers.Length);
             foreach (var server in servers.servers)
                 tasks.Add(MeasureOneAsync(server));
-            return new List<RelayMeasurement>(await Task.WhenAll(tasks));
+
+            if (!nearestOnly)
+                return new List<RelayMeasurement>(await Task.WhenAll(tasks));
+
+            var results = new List<RelayMeasurement>(tasks.Count);
+            Task cutoff = null;
+
+            while (tasks.Count > 0)
+            {
+                var any = Task.WhenAny(tasks);
+                if (cutoff != null && await Task.WhenAny(any, cutoff) == cutoff)
+                    break;
+
+                var finished = await any;
+                tasks.Remove(finished);
+                var entry = await finished;
+                results.Add(entry);
+
+                if (cutoff == null && entry.error == null)
+                    cutoff = Task.Delay(TimeSpan.FromMilliseconds(entry.milliseconds));
+            }
+
+            return results;
 #else
             return await MeasureInBrowserAsync(servers.servers);
 #endif

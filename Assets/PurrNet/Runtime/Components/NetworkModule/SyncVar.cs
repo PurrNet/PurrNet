@@ -154,7 +154,8 @@ namespace PurrNet
         public override void OnInitializeModules()
         {
             InvalidateIsController();
-            UpdateValueHash();
+            if (isControllingSyncVar)
+                UpdateValueHash();
         }
 
         public override void OnEarlySpawn()
@@ -191,8 +192,13 @@ namespace PurrNet
 
             isControllingSyncVar = @new;
 
-            if (old != @new && !@new)
-                _ignoreServerUpdates = false;
+            if (old != @new)
+            {
+                if (!@new)
+                    _ignoreServerUpdates = false;
+                else if (_hashValue && _valueHash == null)
+                    UpdateValueHash();
+            }
         }
 
         public override void OnDespawned()
@@ -201,7 +207,7 @@ namespace PurrNet
 
             try
             {
-                if (isControllingSyncVar && parent)
+                if (isControllingSyncVar && parent && (_isDirty || _wasLastDirty))
                 {
                     ForceSendReliable();
                     _lastSendTime = Time.time;
@@ -321,7 +327,10 @@ namespace PurrNet
 
         private T _initialValue;
 
-        private static readonly bool _hashValue = RuntimeHelpers.IsReferenceOrContainsReferences<T>() && typeof(T) != typeof(string);
+        private static readonly bool _hashValue =
+            RuntimeHelpers.IsReferenceOrContainsReferences<T>() &&
+            typeof(T) != typeof(string) &&
+            !typeof(UnityEngine.Object).IsAssignableFrom(typeof(T));
 
         private ulong? _valueHash;
 
@@ -371,7 +380,10 @@ namespace PurrNet
                 return;
 
             RecordedChanged();
-            UpdateValueHash();
+            if (isControllingSyncVar)
+                UpdateValueHash();
+            else
+                _valueHash = null;
             TriggerEvents(oldValue);
         }
 
@@ -438,7 +450,10 @@ namespace PurrNet
                 return;
 
             RecordedChanged();
-            UpdateValueHash();
+            if (isControllingSyncVar)
+                UpdateValueHash();
+            else
+                _valueHash = null;
             TriggerEvents(oldValue);
         }
 

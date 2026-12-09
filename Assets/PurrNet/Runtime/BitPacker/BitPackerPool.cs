@@ -14,13 +14,15 @@ namespace PurrNet.Packing
 
         static BitPacker Factory() => new BitPacker();
 
+        static BitPacker WrapperFactory() => new BitPacker(0);
+
         static void Reset(BitPacker list) => list.ResetForPool();
 
-        private BitPackerPool() : base(Factory, Reset) {}
+        private BitPackerPool(Func<BitPacker> factory) : base(factory, Reset) {}
 
         public static BitPacker Get(bool readMode = false)
         {
-            _instance ??= new BitPackerPool();
+            _instance ??= new BitPackerPool(Factory);
 
             var packer = _instance.Allocate();
             packer.ResetMode(readMode);
@@ -31,12 +33,12 @@ namespace PurrNet.Packing
         {
             if (packer.isWrapper)
             {
-                _instanceTmp ??= new BitPackerPool();
+                _instanceTmp ??= new BitPackerPool(WrapperFactory);
                 _instanceTmp.Delete(packer);
             }
             else
             {
-                _instance ??= new BitPackerPool();
+                _instance ??= new BitPackerPool(Factory);
                 _instance.Delete(packer);
             }
         }
@@ -48,10 +50,9 @@ namespace PurrNet.Packing
 
         public static BitPacker Get(ByteData from)
         {
-            _instanceTmp ??= new BitPackerPool();
+            _instanceTmp ??= new BitPackerPool(WrapperFactory);
 
             var packer = _instanceTmp.Allocate();
-            packer.ResetMode(true);
             packer.MakeWrapper(from);
             return packer;
         }

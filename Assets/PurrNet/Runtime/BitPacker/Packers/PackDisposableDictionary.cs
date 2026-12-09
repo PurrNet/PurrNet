@@ -65,16 +65,48 @@ namespace PurrNet.Packing
             }
         }
 
+        private static bool DictionariesEqual<TKey, TValue>(
+            DisposableDictionary<TKey, TValue> a,
+            DisposableDictionary<TKey, TValue> b)
+        {
+            var valueEq = PurrEquality<TValue>.Default;
+            foreach (var pair in a)
+            {
+                if (!b.TryGetValue(pair.Key, out var bVal) || !valueEq.Equals(pair.Value, bVal))
+                    return false;
+            }
+            return true;
+        }
+
         public static bool WriteDeltaDictionary<TKey, TValue>(this BitPacker packer,
             DisposableDictionary<TKey, TValue> old,
             DisposableDictionary<TKey, TValue> value)
         {
+            int oldRawCount = old.isDisposed ? -1 : old.Count;
+            int newRawCount = value.isDisposed ? -1 : value.Count;
+
+            // Fast unchanged pre-check: avoids allocating 4 DisposableLists and running Myers diff twice
+            if (oldRawCount == newRawCount)
+            {
+                if (oldRawCount <= 0)
+                {
+                    packer.WriteBit(false);
+                    return false;
+                }
+
+                if (DictionariesEqual(old, value))
+                {
+                    packer.WriteBit(false);
+                    return false;
+                }
+            }
+
             var start = packer.AdvanceBits(1);
 
             bool hasChanged;
 
-            PackedInt oldCount = old.isDisposed ? -1 : old.Count;
-            PackedInt newCount = value.isDisposed ? -1 : value.Count;
+            PackedInt oldCount = oldRawCount;
+            PackedInt newCount = newRawCount;
 
             hasChanged = DeltaPacker<PackedInt>.Write(packer, oldCount, newCount);
 

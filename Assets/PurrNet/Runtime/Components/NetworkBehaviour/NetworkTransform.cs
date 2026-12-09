@@ -150,17 +150,17 @@ namespace PurrNet
         /// <summary>
         /// Whether to interpolate the position of the transform.
         /// </summary>
-        public bool interpolatePosition => _interpolateSettings.HasFlag(TransformSyncMode.Position);
+        public bool interpolatePosition => (_interpolateSettings & TransformSyncMode.Position) != 0;
 
         /// <summary>
         /// Whether to interpolate the rotation of the transform.
         /// </summary>
-        public bool interpolateRotation => _interpolateSettings.HasFlag(TransformSyncMode.Rotation);
+        public bool interpolateRotation => (_interpolateSettings & TransformSyncMode.Rotation) != 0;
 
         /// <summary>
         /// Whether to interpolate the scale of the transform.
         /// </summary>
-        public bool interpolateScale => _interpolateSettings.HasFlag(TransformSyncMode.Scale);
+        public bool interpolateScale => (_interpolateSettings & TransformSyncMode.Scale) != 0;
 
         /// <summary>
         /// Whether the client controls the transform if they are the owner.
@@ -1381,7 +1381,11 @@ namespace PurrNet
 
         private static bool HasRotationChanged(Quaternion current, Quaternion target, float tolerance)
         {
-            return Quaternion.Angle(current, target) > tolerance;
+            float dot = Mathf.Abs(Quaternion.Dot(current, target));
+            if (tolerance <= 0f)
+                return dot <= 0.999999f;
+            float cosHalf = Mathf.Cos(tolerance * 0.5f * Mathf.Deg2Rad);
+            return dot < cosHalf;
         }
 
         private NetworkTransformData GetCurrentTransformData()

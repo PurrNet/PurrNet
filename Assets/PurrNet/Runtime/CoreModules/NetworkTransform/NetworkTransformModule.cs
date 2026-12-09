@@ -434,7 +434,7 @@ namespace PurrNet.Modules
                 using var packet = BitPackerPool.Get(data.packet);
                 packet.ResetPositionAndMode(true);
 
-                long packetEndLong = data.packet.length * 8L;
+                long packetEndLong = packet.positionInBits + data.packet.length * 8L;
                 if (packetEndLong > int.MaxValue)
                     return;
                 int packetEnd = (int)packetEndLong;
@@ -4186,20 +4186,41 @@ namespace PurrNet.Modules
             foreach (var stream in _recvStreams.Values)
                 UpdateVouchedTick(stream, localTick);
 
+            ushort clientVouchedTick = 0;
+            bool clientHasVouched = false;
+            if (!_asServer && _recvStreams.TryGetValue(PlayerID.Server, out var serverStream) &&
+                serverStream.vouchedValid)
+            {
+                clientVouchedTick = serverStream.vouchedTick;
+                clientHasVouched = true;
+            }
+
             for (var i = 0; i < _networkTransforms.Count; i++)
             {
                 var nt = _networkTransforms[i];
                 if (!IsLive(nt) || !nt.needsAdaptiveRender)
                     continue;
 
-                ushort vouchedTick = 0;
-                bool hasVouched = false;
-                var sender = _asServer ? nt.owner.GetValueOrDefault() : PlayerID.Server;
-
-                if (_recvStreams.TryGetValue(sender, out var stream) && stream.vouchedValid)
+                ushort vouchedTick;
+                bool hasVouched;
+                if (_asServer)
                 {
-                    vouchedTick = stream.vouchedTick;
-                    hasVouched = true;
+                    var sender = nt.owner.GetValueOrDefault();
+                    if (_recvStreams.TryGetValue(sender, out var stream) && stream.vouchedValid)
+                    {
+                        vouchedTick = stream.vouchedTick;
+                        hasVouched = true;
+                    }
+                    else
+                    {
+                        vouchedTick = 0;
+                        hasVouched = false;
+                    }
+                }
+                else
+                {
+                    vouchedTick = clientVouchedTick;
+                    hasVouched = clientHasVouched;
                 }
 
                 if (!nt.TryTickAdaptiveRender(localTick, vouchedTick, hasVouched, out var state))

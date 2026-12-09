@@ -39,8 +39,8 @@ namespace PurrNet.Packing
                 return;
 
             _hasWriter = true;
-            DeltaPacker.RegisterWriterDelegate(typeof(T), write);
             WriteFunc = write;
+            DeltaPacker.RegisterWriterDelegate(typeof(T), (ObjectDeltaWriteFunc)WriteDeltaObject);
             NativeDeltaPacker<T>.RegisterWriter(write);
         }
 
@@ -50,9 +50,20 @@ namespace PurrNet.Packing
                 return;
 
             _hasReader = true;
-            DeltaPacker.RegisterReaderDelegate(typeof(T), read);
             ReadFunc = read;
+            DeltaPacker.RegisterReaderDelegate(typeof(T), (ObjectDeltaReadFunc)ReadDeltaObject);
             NativeDeltaPacker<T>.RegisterReader(read);
+        }
+
+        // BitPacker is intentionally not parameter 0 so Codegen never treats these as type codecs.
+        static bool WriteDeltaObject(object oldValue, object newValue, BitPacker packer) =>
+            WriteFunc(packer, oldValue == null ? default : (T)oldValue, newValue == null ? default : (T)newValue);
+
+        static void ReadDeltaObject(object oldValue, ref object value, BitPacker packer)
+        {
+            T typed = value is T t ? t : default;
+            ReadFunc(packer, oldValue == null ? default : (T)oldValue, ref typed);
+            value = typed;
         }
 
         [UsedByIL, MethodImpl(MethodImplOptions.AggressiveInlining)]

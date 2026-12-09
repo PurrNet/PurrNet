@@ -164,10 +164,23 @@ namespace PurrNet.Modules
                     return;
             }
 
-            foreach (var owned in _manager.EnumerateAllPlayerOwnedIds(player, true))
+            if (!_manager.TryGetModule<GlobalOwnershipModule>(out var ownership, true))
+                return;
+
+            var ownedList = Pooling.ListPool<NetworkIdentity>.Instantiate();
+            try
             {
-                if (owned && owned.isActiveAndEnabled && owned.sceneId == _scene)
-                    positions.Add(owned.transform.position);
+                ownership.GetAllPlayerOwnedIds(player, ownedList);
+                for (int i = 0; i < ownedList.Count; i++)
+                {
+                    var owned = ownedList[i];
+                    if (owned && owned.isActiveAndEnabled && owned.sceneId == _scene)
+                        positions.Add(owned.transform.position);
+                }
+            }
+            finally
+            {
+                Pooling.ListPool<NetworkIdentity>.Destroy(ownedList);
             }
         }
     }

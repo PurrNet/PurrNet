@@ -1,7 +1,86 @@
-﻿using UnityEngine;
+﻿using System.Collections.Generic;
+using PurrNet.Pooling;
+using UnityEngine;
 
 namespace PurrNet
 {
+    internal static class DistanceRulePassCache
+    {
+        public readonly struct Anchor
+        {
+            public readonly Vector3 position;
+            public readonly int layerMaskBit;
+
+            public Anchor(Vector3 position, int layer)
+            {
+                this.position = position;
+                layerMaskBit = 1 << layer;
+            }
+        }
+
+        private static NetworkManager _activeManager;
+        private static int _depth;
+        private static readonly Dictionary<PlayerID, List<Anchor>> _anchorsByPlayer = new();
+
+        public static void BeginPass(NetworkManager manager)
+        {
+            if (_depth == 0)
+                _activeManager = manager;
+            _depth++;
+        }
+
+        public static void EndPass()
+        {
+            if (_depth <= 0)
+                return;
+
+            _depth--;
+            if (_depth == 0)
+            {
+                foreach (var list in _anchorsByPlayer.Values)
+                    ListPool<Anchor>.Destroy(list);
+                _anchorsByPlayer.Clear();
+                _activeManager = null;
+            }
+        }
+
+        public static bool TryGetAnchors(NetworkManager manager, PlayerID player, out List<Anchor> anchors)
+        {
+            if (_depth == 0 || !ReferenceEquals(_activeManager, manager))
+            {
+                anchors = null;
+                return false;
+            }
+
+            if (_anchorsByPlayer.TryGetValue(player, out anchors))
+                return true;
+
+            anchors = ListPool<Anchor>.Instantiate();
+            var owned = ListPool<NetworkIdentity>.Instantiate();
+            try
+            {
+                if (manager.TryGetModule<Modules.GlobalOwnershipModule>(out var ownership, true))
+                {
+                    ownership.GetAllPlayerOwnedIds(player, owned);
+                    for (int i = 0; i < owned.Count; i++)
+                    {
+                        var identity = owned[i];
+                        if (!identity || !identity.isActiveAndEnabled)
+                            continue;
+                        anchors.Add(new Anchor(identity.transform.position, identity.layer));
+                    }
+                }
+            }
+            finally
+            {
+                ListPool<NetworkIdentity>.Destroy(owned);
+            }
+
+            _anchorsByPlayer.Add(player, anchors);
+            return true;
+        }
+    }
+
     [CreateAssetMenu(menuName = "PurrNet/NetworkVisibility/DistanceRule")]
     public class DistanceRule : NetworkVisibilityRule
     {
@@ -15,29 +94,48 @@ namespace PurrNet
         {
             var myPos = networkIdentity.transform.position;
             bool wasPreviouslyVisible = networkIdentity.IsObserverOrPending(player);
+            float threshold = wasPreviouslyVisible ? _distance + _deadZone : _distance;
+            float thresholdSqr = threshold * threshold;
+            int mask = _layerMask.value;
 
-            foreach (var playerIdentity in manager.EnumerateAllPlayerOwnedIds(player, true))
+            if (DistanceRulePassCache.TryGetAnchors(manager, player, out var anchors))
             {
-                var layer = playerIdentity.layer;
-
-                if ((_layerMask & (1 << layer)) == 0)
-                    continue;
-
-                if (!playerIdentity.isActiveAndEnabled)
-                    continue;
-
-                var playerPos = playerIdentity.transform.position;
-                var distance = Vector3.Distance(myPos, playerPos);
-
-                if (wasPreviouslyVisible)
+                for (int i = 0; i < anchors.Count; i++)
                 {
-                    if (!(distance <= _distance + _deadZone))
+                    var anchor = anchors[i];
+                    if ((mask & anchor.layerMaskBit) == 0)
                         continue;
-                }
-                else if (!(distance <= _distance))
-                    continue;
 
-                return true;
+                    if ((myPos - anchor.position).sqrMagnitude <= thresholdSqr)
+                        return true;
+                }
+
+                return false;
+            }
+
+            if (!manager.TryGetModule<Modules.GlobalOwnershipModule>(out var ownership, true))
+                return false;
+
+            var owned = ListPool<NetworkIdentity>.Instantiate();
+            try
+            {
+                ownership.GetAllPlayerOwnedIds(player, owned);
+                for (int i = 0; i < owned.Count; i++)
+                {
+                    var playerIdentity = owned[i];
+                    if (!playerIdentity || (mask & (1 << playerIdentity.layer)) == 0)
+                        continue;
+
+                    if (!playerIdentity.isActiveAndEnabled)
+                        continue;
+
+                    if ((myPos - playerIdentity.transform.position).sqrMagnitude <= thresholdSqr)
+                        return true;
+                }
+            }
+            finally
+            {
+                ListPool<NetworkIdentity>.Destroy(owned);
             }
 
             return false;

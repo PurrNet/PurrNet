@@ -1,0 +1,14 @@
+<Project>
+  <PropertyGroup>
+    <_PurrNetSettingsFile>$(SolutionDir)ProjectSettings/PurrNetSettings.asset</_PurrNetSettingsFile>
+    <_PurrNetReflectionTargetsFile>$(SolutionDir)Assets/PurrNet/ReflectionRPCTargets.txt</_PurrNetReflectionTargetsFile>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(SolutionDir)' != '' And Exists('$(_PurrNetSettingsFile)')">
+    <AdditionalFile Include="$(_PurrNetSettingsFile)" />
+    <CustomAdditionalCompileInputs Include="$(_PurrNetSettingsFile)" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(SolutionDir)' != '' And Exists('$(_PurrNetReflectionTargetsFile)')">
+    <AdditionalFile Include="$(_PurrNetReflectionTargetsFile)" />
+    <CustomAdditionalCompileInputs Include="$(_PurrNetReflectionTargetsFile)" />
+  </ItemGroup>
+</Project>

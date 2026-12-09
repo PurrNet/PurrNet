@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using JetBrains.Annotations;
 using PurrNet.Modules;
 using UnityEngine;
@@ -35,18 +36,16 @@ namespace PurrNet.Packing
             return value / 65535f * 2f - 1f;
         }
 
-        [UsedByIL]
+        [UsedByIL, MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static void Write(this BitPacker packer, ForceMode value)
         {
-            packer.Write((int)value);
+            packer.WriteBits((ulong)(uint)value, 3);
         }
 
-        [UsedByIL]
+        [UsedByIL, MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static void Read(this BitPacker packer, ref ForceMode value)
         {
-            int val = default;
-            packer.Read(ref val);
-            value = (ForceMode)val;
+            value = (ForceMode)(int)packer.ReadBits(3);
         }
 
         [UsedByIL]
@@ -90,45 +89,45 @@ namespace PurrNet.Packing
             value.y = *(float*)&ybits;
         }
 
-        [UsedByIL]
+        [UsedByIL, MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static void Write(this BitPacker packer, Ray value)
         {
-            Packer<Vector3>.Write(packer, value.origin);
-            Packer<Vector3>.Write(packer, value.direction);
+            packer.Write(value.origin);
+            packer.Write(value.direction);
         }
 
-        [UsedByIL]
+        [UsedByIL, MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static void Read(this BitPacker packer, ref Ray value)
         {
             Vector3 origin = default;
             Vector3 direction = default;
 
-            Packer<Vector3>.Read(packer, ref origin);
-            Packer<Vector3>.Read(packer, ref direction);
+            packer.Read(ref origin);
+            packer.Read(ref direction);
 
             value = new Ray(origin, direction);
         }
 
-        [UsedByIL]
+        [UsedByIL, MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static void Write(this BitPacker packer, Ray2D value)
         {
-            Packer<Vector2>.Write(packer, value.origin);
-            Packer<Vector2>.Write(packer, value.direction);
+            packer.Write(value.origin);
+            packer.Write(value.direction);
         }
 
-        [UsedByIL]
+        [UsedByIL, MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static void Read(this BitPacker packer, ref Ray2D value)
         {
             Vector2 origin = default;
             Vector2 direction = default;
 
-            Packer<Vector2>.Read(packer, ref origin);
-            Packer<Vector2>.Read(packer, ref direction);
+            packer.Read(ref origin);
+            packer.Read(ref direction);
 
             value = new Ray2D(origin, direction);
         }
 
-        [UsedByIL]
+        [UsedByIL, MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static unsafe void Write(this BitPacker packer, Vector3 value)
         {
             var x = value.x;
@@ -146,11 +145,12 @@ namespace PurrNet.Packing
             packer.WriteBitsWithoutChecks(zbits, 32);
         }
 
-        [UsedByIL]
+        [UsedByIL, MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static unsafe void Read(this BitPacker packer, ref Vector3 value)
         {
-            ulong xyBits = packer.ReadBits(64);
-            ulong zbits = packer.ReadBits(32);
+            packer.EnsureReadableBits(packer.positionInBits, 96);
+            ulong xyBits = packer.ReadBitsCore(64);
+            ulong zbits = packer.ReadBitsCore(32);
 
             uint xbits = (uint)(xyBits >> 32);
             uint ybits = (uint)(xyBits & 0xFFFFFFFF);
@@ -160,7 +160,7 @@ namespace PurrNet.Packing
             value.z = *(float*)&zbits;
         }
 
-        [UsedByIL]
+        [UsedByIL, MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static unsafe void Write(this BitPacker packer, Vector4 value)
         {
             var x = value.x;
@@ -181,11 +181,12 @@ namespace PurrNet.Packing
             packer.WriteBitsWithoutChecks(zwBits, 64);
         }
 
-        [UsedByIL]
+        [UsedByIL, MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static unsafe void Read(this BitPacker packer, ref Vector4 value)
         {
-            ulong xyBits = packer.ReadBits(64);
-            ulong zwBits = packer.ReadBits(64);
+            packer.EnsureReadableBits(packer.positionInBits, 128);
+            ulong xyBits = packer.ReadBitsCore(64);
+            ulong zwBits = packer.ReadBitsCore(64);
 
             uint xbits = (uint)(xyBits >> 32);
             uint ybits = (uint)(xyBits & 0xFFFFFFFF);
@@ -198,44 +199,40 @@ namespace PurrNet.Packing
             value.w = *(float*)&wbits;
         }
 
-        [UsedByIL]
+        [UsedByIL, MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static void Write(this BitPacker packer, Vector2Int value)
         {
-            packer.Write(value.x);
-            packer.Write(value.y);
+            ulong xyBits = ((ulong)(uint)value.y << 32) | (uint)value.x;
+            packer.EnsureBitsExist(64);
+            packer.WriteBitsWithoutChecks(xyBits, 64);
         }
 
-        [UsedByIL]
+        [UsedByIL, MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static void Read(this BitPacker packer, ref Vector2Int value)
         {
-            int x = default;
-            int y = default;
-            packer.Read(ref x);
-            packer.Read(ref y);
-            value = new Vector2Int(x, y);
+            ulong xyBits = packer.ReadBits(64);
+            value = new Vector2Int((int)(uint)xyBits, (int)(uint)(xyBits >> 32));
         }
 
-        [UsedByIL]
+        [UsedByIL, MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static void Write(this BitPacker packer, Vector3Int value)
         {
-            packer.Write(value.x);
-            packer.Write(value.y);
-            packer.Write(value.z);
+            ulong xyBits = ((ulong)(uint)value.y << 32) | (uint)value.x;
+            packer.EnsureBitsExist(96);
+            packer.WriteBitsWithoutChecks(xyBits, 64);
+            packer.WriteBitsWithoutChecks((uint)value.z, 32);
         }
 
-        [UsedByIL]
+        [UsedByIL, MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static void Read(this BitPacker packer, ref Vector3Int value)
         {
-            int x = default;
-            int y = default;
-            int z = default;
-            packer.Read(ref x);
-            packer.Read(ref y);
-            packer.Read(ref z);
-            value = new Vector3Int(x, y, z);
+            packer.EnsureReadableBits(packer.positionInBits, 96);
+            ulong xyBits = packer.ReadBitsCore(64);
+            uint z = (uint)packer.ReadBitsCore(32);
+            value = new Vector3Int((int)(uint)xyBits, (int)(uint)(xyBits >> 32), (int)z);
         }
 
-        [UsedByIL]
+        [UsedByIL, MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static unsafe void Write(this BitPacker packer, Quaternion value)
         {
             var x = value.x;
@@ -256,11 +253,12 @@ namespace PurrNet.Packing
             packer.WriteBitsWithoutChecks(zwBits, 64);
         }
 
-        [UsedByIL]
+        [UsedByIL, MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static unsafe void Read(this BitPacker packer, ref Quaternion value)
         {
-            ulong xyBits = packer.ReadBits(64);
-            ulong zwBits = packer.ReadBits(64);
+            packer.EnsureReadableBits(packer.positionInBits, 128);
+            ulong xyBits = packer.ReadBitsCore(64);
+            ulong zwBits = packer.ReadBitsCore(64);
 
             uint xbits = (uint)(xyBits >> 32);
             uint ybits = (uint)(xyBits & 0xFFFFFFFF);
@@ -378,11 +376,12 @@ namespace PurrNet.Packing
             packer.WriteBitsWithoutChecks(whBits, 64);
         }
 
-        [UsedByIL]
+        [UsedByIL, MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static unsafe void Read(this BitPacker packer, ref Rect value)
         {
-            ulong xyBits = packer.ReadBits(64);
-            ulong whBits = packer.ReadBits(64);
+            packer.EnsureReadableBits(packer.positionInBits, 128);
+            ulong xyBits = packer.ReadBitsCore(64);
+            ulong whBits = packer.ReadBitsCore(64);
 
             uint xbits = (uint)(xyBits >> 32);
             uint ybits = (uint)(xyBits & 0xFFFFFFFF);

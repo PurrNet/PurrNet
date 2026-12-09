@@ -11,7 +11,6 @@ using Cysharp.Threading.Tasks;
 using JetBrains.Annotations;
 using Mono.Cecil;
 using Mono.Cecil.Cil;
-using PurrNet.Editor;
 using PurrNet.Authentication;
 using PurrNet.Logging;
 using PurrNet.Modules;
@@ -2007,7 +2006,7 @@ namespace PurrNet.Codegen
             }
         }
 
-        static StripCodeMode GetMode(PurrNetSettings settings, StripCodeModeOverride overrideMode)
+        static StripCodeMode GetMode(CodegenSettings settings, StripCodeModeOverride overrideMode)
         {
             switch (overrideMode)
             {
@@ -2029,7 +2028,7 @@ namespace PurrNet.Codegen
             }
         }
 
-        static GuardFailureAction GetMode(PurrNetSettings settings, GuardFailureActionOverride overrideAction)
+        static GuardFailureAction GetMode(CodegenSettings settings, GuardFailureActionOverride overrideAction)
         {
             switch (overrideAction)
             {
@@ -2049,7 +2048,7 @@ namespace PurrNet.Codegen
             }
         }
 
-        private static void StripBody(MethodDefinition method, string methodName, PurrNetSettings settings, StripCodeModeOverride overrideMode,
+        private static void StripBody(MethodDefinition method, string methodName, CodegenSettings settings, StripCodeModeOverride overrideMode,
             bool preserveMethod = false)
         {
             var mode = GetMode(settings, overrideMode);
@@ -2209,7 +2208,7 @@ namespace PurrNet.Codegen
             }
         }
 
-        private MethodDefinition HandleRPC(ModuleDefinition module, int id, RPCMethod methodRpc, bool isNetworkClass, bool isServerBuild, PurrNetSettings settings,
+        private MethodDefinition HandleRPC(ModuleDefinition module, int id, RPCMethod methodRpc, bool isNetworkClass, bool isServerBuild, CodegenSettings settings,
             HashSet<TypeReference> usedTypes, [UsedImplicitly] List<DiagnosticMessage> messages)
         {
             var method = methodRpc.originalMethod;
@@ -4157,9 +4156,9 @@ namespace PurrNet.Codegen
                 GenerateDeltaSerializersProcessor.inlinedDeltaReadMethods?.Clear();
                 GenerateDeltaSerializersProcessor.inlinedDeltaWriteMethods?.Clear();
 
-                PurrNetSettings settings;
+                CodegenSettings settings;
                 using (profile?.Measure(IlppProfile.Phase.SettingsRead))
-                    settings = PurrNetSettings.GetOrCreateSettings();
+                    settings = CodegenSettings.Read(compiledAssembly.References);
                 bool isEditor = false;
                 bool isServerBuild = false;
                 bool isClientOnlyBuild = false;
@@ -4231,9 +4230,6 @@ namespace PurrNet.Codegen
                         methodReferences.Invalidate(types[t]);
                         using var discoveryScope = profile?.Measure(IlppProfile.Phase.TypeDiscovery);
                         profile?.AddCounter("methodsAtTypeVisit", types[t].Methods.Count);
-                        if (types[t].FullName == typeof(PurrMetadata).FullName)
-                            BakePurrVersion.Process(types[t], isEditor, messages);
-
                         if (isClientOnlyBuild)
                             StripClientOnlyBuildMethods(types[t]);
 
@@ -4788,7 +4784,7 @@ namespace PurrNet.Codegen
             return false;
         }
 
-        private static void ProcessServerOnlyMethods(MethodDefinition method, PurrNetSettings settings, bool serverBuild, bool isEditor)
+        private static void ProcessServerOnlyMethods(MethodDefinition method, CodegenSettings settings, bool serverBuild, bool isEditor)
         {
             CustomAttribute serverOnlyAttribute = null;
 
@@ -4814,7 +4810,7 @@ namespace PurrNet.Codegen
             FixShortFormJumps(method);
         }
 
-        static void PutServerCheck(MethodDefinition method, PurrNetSettings settings, StripCodeModeOverride modeOverride)
+        static void PutServerCheck(MethodDefinition method, CodegenSettings settings, StripCodeModeOverride modeOverride)
         {
             var il = method.Body.GetILProcessor();
             var instructions = method.Body.Instructions;
@@ -4854,7 +4850,7 @@ namespace PurrNet.Codegen
             return getIsClient;
         }
 
-        private static void ProcessRunContextGuardedMethods(MethodDefinition method, PurrNetSettings settings, bool inheritsFromNetworkIdentity)
+        private static void ProcessRunContextGuardedMethods(MethodDefinition method, CodegenSettings settings, bool inheritsFromNetworkIdentity)
         {
             if (method.Body == null) return;
 
@@ -5816,7 +5812,8 @@ namespace PurrNet.Codegen
 
         private static string FindReflectionTargetsCache(ICompiledAssembly compiledAssembly)
         {
-            var relativePath = ReadCachePathFromSettings(null);
+            var projectRoot = PurrProjectPaths.GetRoot(compiledAssembly.References);
+            var relativePath = Path.Combine(projectRoot, ReadCachePathFromSettings(projectRoot));
 
             if (File.Exists(relativePath))
                 return relativePath;

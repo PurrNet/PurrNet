@@ -255,6 +255,20 @@ namespace PurrNet.Packing
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private void EnsureBitsExist(int positionInBits, int bits)
         {
+            if (!_isReading && (uint)bits <= (uint)MAX_BIT_POSITION &&
+                positionInBits >= _readStartInBits && positionInBits <= MAX_BIT_POSITION - bits)
+            {
+                int requiredBytes = BytesForBits(positionInBits + bits) + 8;
+                if (requiredBytes <= _buffer.Length)
+                    return;
+            }
+
+            EnsureBitsExistSlow(positionInBits, bits);
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private void EnsureBitsExistSlow(int positionInBits, int bits)
+        {
             if (_isReading)
             {
                 EnsureReadableBits(positionInBits, bits);
@@ -275,13 +289,19 @@ namespace PurrNet.Packing
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        private void EnsureReadableBits(int positionInBits, int bits)
+        internal void EnsureReadableBits(int positionInBits, int bits)
+        {
+            if ((uint)bits > (uint)(_readEndInBits - positionInBits) ||
+                positionInBits < _readStartInBits || positionInBits > _readEndInBits)
+                ThrowNotEnoughReadableBits(bits);
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static void ThrowNotEnoughReadableBits(int bits)
         {
             if (bits < 0)
                 throw new ArgumentOutOfRangeException(nameof(bits));
-            if (positionInBits < _readStartInBits || positionInBits > _readEndInBits ||
-                bits > _readEndInBits - positionInBits)
-                throw new IndexOutOfRangeException("Not enough bits in the logical data.");
+            throw new IndexOutOfRangeException("Not enough bits in the logical data.");
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -552,15 +572,15 @@ namespace PurrNet.Packing
             EnsureBitsExist(bits);
             packer.EnsureBitsExist(bits);
 
-            int chunks = bits / 64;
-            byte excess = (byte)(bits % 64);
+            if (bits == 0)
+                return;
 
-            for (int i = 0; i < chunks; i++)
-                WriteBitsCore(packer.ReadBitsCore(64), 64);
-            if (excess != 0)
-                WriteBitsCore(packer.ReadBitsCore(excess), excess);
+            int sourcePos = packer._positionInBits;
+            CopyBitsFromValidatedSource(packer, sourcePos, bits);
+            packer._positionInBits = sourcePos + bits;
         }
 
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public void WriteBits(ulong data, byte bits)
         {
             ValidateBitCount(bits);
@@ -569,20 +589,20 @@ namespace PurrNet.Packing
                 WriteBitsCore(data, bits);
         }
 
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public bool WriteBit(bool data)
         {
             EnsureBitExists();
-            var byteIdx = _positionInBits >> 3;
-            int bitOffset = _positionInBits & 7;
-
-            var currentByte = _buffer[byteIdx];
+            int pos = _positionInBits;
+            ref byte currentByte = ref _buffer[pos >> 3];
+            int mask = 1 << (pos & 7);
 
             if (data)
-                 currentByte |= (byte)(1 << bitOffset);
-            else currentByte &= (byte)~(1 << bitOffset);
+                currentByte |= (byte)mask;
+            else
+                currentByte &= (byte)~mask;
 
-            _buffer[byteIdx] = currentByte;
-            _positionInBits++;
+            _positionInBits = pos + 1;
             return data;
         }
 
@@ -592,31 +612,63 @@ namespace PurrNet.Packing
         /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         internal bool HasReadableBits(int bits) =>
-            _isReading && bits >= 0 && _positionInBits >= _readStartInBits && _positionInBits <= _readEndInBits &&
-            bits <= _readEndInBits - _positionInBits;
+            _isReading && _positionInBits >= _readStartInBits && _positionInBits <= _readEndInBits &&
+            (uint)bits <= (uint)(_readEndInBits - _positionInBits);
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        internal ulong PeekBitsWithoutChecks(byte bits)
+        internal unsafe ulong PeekBitsWithoutChecks(byte bits)
         {
-            int position = _positionInBits;
-            ulong value = ReadBitsWithoutChecks(bits);
-            _positionInBits = position;
-            return value;
+            int bytePos = _positionInBits >> 3;
+            int bitOffset = _positionInBits & 7;
+            int available = _buffer.Length - bytePos;
+
+            fixed (byte* b = &_buffer[bytePos])
+            {
+                ulong raw;
+
+                if (available >= 9)
+                {
+                    // Fast path: enough room for ulong read + overflow byte
+                    raw = *(ulong*)b;
+#if PURR_ENDIAN
+                    if (!BitConverter.IsLittleEndian)
+                        raw = BinaryPrimitives.ReverseEndianness(raw);
+#endif
+                    raw >>= bitOffset;
+
+                    if (bits + bitOffset > 64)
+                    {
+                        ulong highByte = (ulong)b[8] << (64 - bitOffset);
+                        raw |= highByte;
+                    }
+                }
+                else
+                {
+                    // Safe path: near end of buffer, read byte-by-byte
+                    // Assembles in little-endian order, no endian swap needed
+                    raw = 0;
+                    int toCopy = available < 8 ? available : 8;
+                    for (int i = 0; i < toCopy; i++)
+                        raw |= (ulong)b[i] << (i * 8);
+
+                    raw >>= bitOffset;
+                }
+
+                ulong mask = bits == 64 ? ~0UL : (1UL << bits) - 1;
+                return raw & mask;
+            }
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         internal void SkipBitsWithoutChecks(int bits) => _positionInBits += bits;
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public unsafe bool ReadBit()
+        public bool ReadBit()
         {
-            EnsureReadableBits(_positionInBits, 1);
-            fixed (byte* b = &_buffer[_positionInBits >> 3])
-            {
-                bool result = (*b & (1 << (_positionInBits & 7))) != 0;
-                _positionInBits++;
-                return result;
-            }
+            int pos = _positionInBits;
+            EnsureReadableBits(pos, 1);
+            _positionInBits = pos + 1;
+            return (_buffer[pos >> 3] & (1 << (pos & 7))) != 0;
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -659,17 +711,19 @@ namespace PurrNet.Packing
                 *(ulong*)b = result;
 
                 int overflow = bits + bitOffset - 64;
-                int safeOverflow = overflow & ((overflow >> 31) ^ -1);
-
-                byte* b8 = b + 8;
-                byte highData = (byte)(maskedData >> ((64 - bitOffset) & 63));
-                byte highMask = (byte)((1 << safeOverflow) - 1);
-                *b8 = (byte)((*b8 & ~highMask) | (highData & highMask));
+                if (overflow > 0)
+                {
+                    byte* b8 = b + 8;
+                    byte highData = (byte)(maskedData >> (64 - bitOffset));
+                    byte highMask = (byte)((1 << overflow) - 1);
+                    *b8 = (byte)((*b8 & ~highMask) | (highData & highMask));
+                }
             }
 
             _positionInBits += bits;
         }
 
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public ulong ReadBits(byte bits)
         {
             EnsureReadableBits(_positionInBits, bits);
@@ -683,66 +737,62 @@ namespace PurrNet.Packing
             return ReadBits(bits);
         }
 
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private static void ValidateBitCount(byte bits)
         {
             if (bits > 64)
-                throw new ArgumentOutOfRangeException(nameof(bits), "Cannot read or write more than 64 bits at a time.");
+                ThrowInvalidBitCount();
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static void ThrowInvalidBitCount()
+        {
+            throw new ArgumentOutOfRangeException("bits", "Cannot read or write more than 64 bits at a time.");
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        private unsafe ulong ReadBitsCore(byte bits)
+        internal ulong ReadBitsCore(byte bits)
         {
-            int bytePos = _positionInBits >> 3;
-            int bitOffset = _positionInBits & 7;
-            int available = _buffer.Length - bytePos;
-
-            fixed (byte* b = &_buffer[bytePos])
-            {
-                ulong raw;
-
-                if (available >= 9)
-                {
-                    // Fast path: enough room for ulong read + overflow byte
-                    raw = *(ulong*)b;
-#if PURR_ENDIAN
-                    if (!BitConverter.IsLittleEndian)
-                        raw = BinaryPrimitives.ReverseEndianness(raw);
-#endif
-                    raw >>= bitOffset;
-
-                    int overflow = bits + bitOffset - 64;
-                    if (overflow > 0)
-                    {
-                        ulong highByte = (ulong)b[8] << (64 - bitOffset);
-                        raw |= highByte;
-                    }
-                }
-                else
-                {
-                    // Safe path: near end of buffer, read byte-by-byte
-                    // Assembles in little-endian order, no endian swap needed
-                    raw = 0;
-                    int toCopy = available < 8 ? available : 8;
-                    for (int i = 0; i < toCopy; i++)
-                        raw |= (ulong)b[i] << (i * 8);
-
-                    raw >>= bitOffset;
-                }
-
-                _positionInBits += bits;
-
-                ulong mask = bits == 64 ? ~0UL : (1UL << bits) - 1;
-                return raw & mask;
-            }
+            ulong result = PeekBitsWithoutChecks(bits);
+            _positionInBits += bits;
+            return result;
         }
 
-        public void ReadBytes(Span<byte> destination)
+        /// <summary>
+        /// Zero-copy view of <paramref name="byteLength"/> bytes when the reader cursor is byte-aligned.
+        /// Caller must consume synchronously before the underlying buffer is recycled.
+        /// </summary>
+        internal ByteData ReadByteDataViewOrCopy(int byteLength)
+        {
+            if (byteLength == 0)
+                return new ByteData(Array.Empty<byte>(), 0, 0);
+
+            int bits = BitsForBytes(byteLength);
+            EnsureReadableBits(_positionInBits, bits);
+
+            if ((_positionInBits & 7) == 0)
+            {
+                int byteOffset = _positionInBits >> 3;
+                _positionInBits += bits;
+                return new ByteData(_buffer, byteOffset, byteLength);
+            }
+
+            byte[] buffer = new byte[byteLength];
+            ReadBytes(buffer);
+            return new ByteData(buffer, 0, byteLength);
+        }
+
+        public unsafe void ReadBytes(Span<byte> destination)
         {
             int count = destination.Length;
             int bits = BitsForBytes(count);
             EnsureReadableBits(_positionInBits, bits);
 
-            if ((_positionInBits & 7) == 0)
+            if (count == 0)
+                return;
+
+            int bitOffset = _positionInBits & 7;
+            if (bitOffset == 0)
             {
                 _buffer.AsSpan(_positionInBits >> 3, count).CopyTo(destination);
                 _positionInBits += bits;
@@ -751,22 +801,70 @@ namespace PurrNet.Packing
 
             int fullChunks = count >> 3;
             int excess = count & 7;
-            int index = 0;
+            int bytePos = _positionInBits >> 3;
 
-            // Process full 64-bit chunks
+            if (fullChunks > 0 && _buffer.Length - bytePos >= (fullChunks << 3) + 1)
+            {
+                int invOffset = 64 - bitOffset;
+                fixed (byte* srcBase = &_buffer[bytePos])
+                fixed (byte* dstBase = destination)
+                {
+                    ulong current = *(ulong*)srcBase;
+#if PURR_ENDIAN
+                    if (!BitConverter.IsLittleEndian)
+                        current = BinaryPrimitives.ReverseEndianness(current);
+#endif
+                    int i = 0;
+                    for (; i < fullChunks - 1; i++)
+                    {
+                        ulong next = *(ulong*)(srcBase + ((i + 1) << 3));
+#if PURR_ENDIAN
+                        if (!BitConverter.IsLittleEndian)
+                            next = BinaryPrimitives.ReverseEndianness(next);
+#endif
+                        ulong combined = (current >> bitOffset) | (next << invOffset);
+#if PURR_ENDIAN
+                        if (!BitConverter.IsLittleEndian)
+                            combined = BinaryPrimitives.ReverseEndianness(combined);
+#endif
+                        *(ulong*)(dstBase + (i << 3)) = combined;
+                        current = next;
+                    }
+
+                    // Final full chunk uses 1 overflow byte from srcBase + (fullChunks << 3)
+                    ulong lastHigh = srcBase[fullChunks << 3];
+                    ulong lastCombined = (current >> bitOffset) | (lastHigh << invOffset);
+#if PURR_ENDIAN
+                    if (!BitConverter.IsLittleEndian)
+                        lastCombined = BinaryPrimitives.ReverseEndianness(lastCombined);
+#endif
+                    *(ulong*)(dstBase + ((fullChunks - 1) << 3)) = lastCombined;
+                }
+
+                _positionInBits += fullChunks << 6;
+                if (excess != 0)
+                {
+                    int index = fullChunks << 3;
+                    ulong tail = ReadBitsCore((byte)(excess << 3));
+                    for (int i = 0; i < excess; i++)
+                        destination[index + i] = (byte)(tail >> (i << 3));
+                }
+                return;
+            }
+
+            int idx = 0;
             for (int i = 0; i < fullChunks; i++)
             {
                 ulong longValue = ReadBitsCore(64);
-
-                // Write back as little-endian
-                BinaryPrimitives.WriteUInt64LittleEndian(destination.Slice(index, 8), longValue);
-                index += 8;
+                BinaryPrimitives.WriteUInt64LittleEndian(destination.Slice(idx, 8), longValue);
+                idx += 8;
             }
 
-            // Process remaining excess bytes
-            for (int i = 0; i < excess; i++)
+            if (excess != 0)
             {
-                destination[index++] = (byte)ReadBitsCore(8);
+                ulong tail = ReadBitsCore((byte)(excess << 3));
+                for (int i = 0; i < excess; i++)
+                    destination[idx + i] = (byte)(tail >> (i << 3));
             }
         }
 
@@ -775,13 +873,17 @@ namespace PurrNet.Packing
             WriteBytes(byteData.span);
         }
 
-        public void WriteBytes(ReadOnlySpan<byte> bytes)
+        public unsafe void WriteBytes(ReadOnlySpan<byte> bytes)
         {
             int count = bytes.Length;
             int bits = BitsForBytes(count);
             EnsureBitsExist(bits);
 
-            if ((_positionInBits & 7) == 0)
+            if (count == 0)
+                return;
+
+            int bitOffset = _positionInBits & 7;
+            if (bitOffset == 0)
             {
                 bytes.CopyTo(_buffer.AsSpan(_positionInBits >> 3, count));
                 _positionInBits += bits;
@@ -790,19 +892,103 @@ namespace PurrNet.Packing
 
             int fullChunks = count >> 3;
             int excess = count & 7;
-            int index = 0;
 
-            // Process full 64-bit chunks
-            for (int i = 0; i < fullChunks; i++)
+            if (fullChunks > 0 && !_isReading)
             {
-                ulong longValue = BinaryPrimitives.ReadUInt64LittleEndian(bytes.Slice(index, 8));
-                WriteBitsCore(longValue, 64);
-                index += 8;
+                ulong preservedLowBits = (1UL << bitOffset) - 1;
+                byte overflowMask = (byte)((1 << bitOffset) - 1);
+                int invOffset = 64 - bitOffset;
+
+                fixed (byte* source = bytes)
+                fixed (byte* destination = &_buffer[_positionInBits >> 3])
+                {
+                    ulong carry = (ulong)(*destination & overflowMask);
+                    for (int i = 0; i < fullChunks; i++)
+                    {
+                        byte* destinationChunk = destination + (i << 3);
+                        ulong value = *(ulong*)(source + (i << 3));
+#if PURR_ENDIAN
+                        if (!BitConverter.IsLittleEndian)
+                            value = BinaryPrimitives.ReverseEndianness(value);
+#endif
+                        ulong result = carry | (value << bitOffset);
+#if PURR_ENDIAN
+                        if (!BitConverter.IsLittleEndian)
+                            result = BinaryPrimitives.ReverseEndianness(result);
+#endif
+                        *(ulong*)destinationChunk = result;
+                        carry = value >> invOffset;
+                    }
+
+                    if (excess != 0)
+                    {
+                        ulong value = 0;
+                        byte* remainingSource = source + (fullChunks << 3);
+                        for (int i = 0; i < excess; i++)
+                            value |= (ulong)remainingSource[i] << (i << 3);
+
+                        byte* destinationChunk = destination + (fullChunks << 3);
+                        int excessBits = excess << 3;
+                        ulong dataMask = (1UL << excessBits) - 1;
+                        ulong writeMask = dataMask << bitOffset;
+                        ulong existing = *(ulong*)destinationChunk;
+#if PURR_ENDIAN
+                        if (!BitConverter.IsLittleEndian)
+                            existing = BinaryPrimitives.ReverseEndianness(existing);
+#endif
+                        ulong result = (existing & ~(writeMask | preservedLowBits)) |
+                                       carry | ((value & dataMask) << bitOffset);
+#if PURR_ENDIAN
+                        if (!BitConverter.IsLittleEndian)
+                            result = BinaryPrimitives.ReverseEndianness(result);
+#endif
+                        *(ulong*)destinationChunk = result;
+
+                        int overflow = excessBits + bitOffset - 64;
+                        if (overflow > 0)
+                        {
+                            byte highMask = (byte)((1 << overflow) - 1);
+                            byte highData = (byte)(value >> invOffset);
+                            byte* overflowByte = destinationChunk + 8;
+                            *overflowByte = (byte)((*overflowByte & ~highMask) | (highData & highMask));
+                        }
+                    }
+                    else
+                    {
+                        byte* overflowByte = destination + (fullChunks << 3);
+                        *overflowByte = (byte)((*overflowByte & ~overflowMask) | (byte)carry);
+                    }
+                }
+
+                _positionInBits += bits;
+                return;
             }
 
-            // Process remaining excess bytes
-            for (int i = 0; i < excess; i++)
-                WriteBitsCore(bytes[index++], 8);
+            if (fullChunks == 0)
+            {
+                // Small unaligned write (< 8 bytes): pack all bytes into a single WriteBitsCore
+                ulong packed = 0;
+                for (int i = 0; i < count; i++)
+                    packed |= (ulong)bytes[i] << (i << 3);
+                WriteBitsCore(packed, (byte)bits);
+                return;
+            }
+
+            int idx = 0;
+            for (int i = 0; i < fullChunks; i++)
+            {
+                ulong longValue = BinaryPrimitives.ReadUInt64LittleEndian(bytes.Slice(idx, 8));
+                WriteBitsCore(longValue, 64);
+                idx += 8;
+            }
+
+            if (excess != 0)
+            {
+                ulong tail = 0;
+                for (int i = 0; i < excess; i++)
+                    tail |= (ulong)bytes[idx + i] << (i << 3);
+                WriteBitsCore(tail, (byte)(excess << 3));
+            }
         }
 
         public void SkipBits(int skip)
@@ -812,17 +998,28 @@ namespace PurrNet.Packing
 
         public void WriteString(Encoding encoding, string value)
         {
-            // Null flag
-            WriteBits(value != null ? 1UL : 0UL, 1);
             if (value == null)
+            {
+                WriteBit(false);
+                return;
+            }
+
+            int byteCount = encoding.GetByteCount(value);
+            int totalBits = checked(32 + BitsForBytes(byteCount));
+            EnsureBitsExist(totalBits);
+
+            // Null flag (1 bit) + length (31 bits) in a single write
+            WriteBitsCore(1UL | ((ulong)(uint)byteCount << 1), 32);
+
+            if (byteCount == 0)
                 return;
 
-            // Encode string into a temporary buffer
-            int byteCount = encoding.GetByteCount(value);
-            EnsureBitsExist(checked(32 + BitsForBytes(byteCount)));
-
-            // Write length (31 bits)
-            WriteBits((ulong)byteCount, 31);
+            if ((_positionInBits & 7) == 0)
+            {
+                encoding.GetBytes(value, _buffer.AsSpan(_positionInBits >> 3, byteCount));
+                _positionInBits += BitsForBytes(byteCount);
+                return;
+            }
 
             byte[] rented = null;
             Span<byte> temp = byteCount <= 256
@@ -844,12 +1041,24 @@ namespace PurrNet.Packing
         public string ReadString(Encoding encoding)
         {
             // Null flag
-            if (ReadBits(1) == 0)
+            if (!ReadBit())
                 return null;
 
             // Length
             int len = (int)ReadBits(31);
             DeserializationLimits.ValidateByteLength(this, len);
+
+            if (len == 0)
+                return string.Empty;
+
+            if ((_positionInBits & 7) == 0)
+            {
+                int bits = BitsForBytes(len);
+                EnsureReadableBits(_positionInBits, bits);
+                string result = encoding.GetString(_buffer, _positionInBits >> 3, len);
+                _positionInBits += bits;
+                return result;
+            }
 
             byte[] rented = null;
             Span<byte> temp = len <= 256

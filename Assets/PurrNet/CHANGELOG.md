@@ -1,3 +1,59 @@
+## [1.26.2-beta.8](https://github.com/PurrNet/PurrNet/compare/v1.26.2-beta.7...v1.26.2-beta.8) (2026-12-09)
+
+
+### Bug Fixes
+
+* patch previous performance improvement bug ([8e84546](https://github.com/PurrNet/PurrNet/commit/8e8454632cdafcb9e85732627d4ca7e28139f445))
+
+## [1.26.2-beta.7](https://github.com/PurrNet/PurrNet/compare/v1.26.2-beta.6...v1.26.2-beta.7) (2026-12-09)
+
+
+### Performance Improvements
+
+* packing improvements ([1a3b00f](https://github.com/PurrNet/PurrNet/commit/1a3b00f914ac1bed96eb588f8c7b10abd54de3da))
+
+## [1.26.2-beta.6](https://github.com/PurrNet/PurrNet/compare/v1.26.2-beta.5...v1.26.2-beta.6) (2026-12-08)
+
+
+### Performance Improvements
+
+* improve PurrTransport auto region time ([adf167d](https://github.com/PurrNet/PurrNet/commit/adf167d791a422dab28a1e86ac2b737cfdb5f4d2))
+
+## [1.26.2-beta.5](https://github.com/PurrNet/PurrNet/compare/v1.26.2-beta.4...v1.26.2-beta.5) (2026-12-08)
+
+
+### Bug Fixes
+
+* stale version and settings ([a1b1243](https://github.com/PurrNet/PurrNet/commit/a1b1243a3ceae1f757c333d10e442e2bfd6cf80c))
+
+## [1.26.2-beta.4](https://github.com/PurrNet/PurrNet/compare/v1.26.2-beta.3...v1.26.2-beta.4) (2026-12-08)
+
+
+### Bug Fixes
+
+* unity 7 ([4acf2e6](https://github.com/PurrNet/PurrNet/commit/4acf2e618fbee68678f3856c7d013427602a007d))
+
+## [1.26.2-beta.3](https://github.com/PurrNet/PurrNet/compare/v1.26.2-beta.2...v1.26.2-beta.3) (2026-12-06)
+
+
+### Bug Fixes
+
+* don't log when a Steam peer has already closed the connection ([ab03342](https://github.com/PurrNet/PurrNet/commit/ab0334253b3561c448506aa13c9bf07a3c3ec884))
+
+## [1.26.2-beta.2](https://github.com/PurrNet/PurrNet/compare/v1.26.2-beta.1...v1.26.2-beta.2) (2026-12-06)
+
+
+### Bug Fixes
+
+* add NetworkRules.SetSceneCleanupModeOnDisconnect ([e1beefa](https://github.com/PurrNet/PurrNet/commit/e1beefaf4fd894646c6f09bedf18d2b5b45cda4f))
+
+## [1.26.2-beta.1](https://github.com/PurrNet/PurrNet/compare/v1.26.1...v1.26.2-beta.1) (2026-12-02)
+
+
+### Bug Fixes
+
+* Strip edgegap ([b253464](https://github.com/PurrNet/PurrNet/commit/b25346499af524e90c1f641388b7f4f7021687ea))
+
 ## [1.26.1](https://github.com/PurrNet/PurrNet/compare/v1.26.0...v1.26.1) (2026-12-02)
 
 
