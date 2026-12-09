@@ -1,3 +1,10 @@
+## [1.26.2-beta.7](https://github.com/PurrNet/PurrNet/compare/v1.26.2-beta.6...v1.26.2-beta.7) (2026-12-09)
+
+
+### Performance Improvements
+
+* packing improvements ([1a3b00f](https://github.com/PurrNet/PurrNet/commit/1a3b00f914ac1bed96eb588f8c7b10abd54de3da))
+
 ## [1.26.2-beta.6](https://github.com/PurrNet/PurrNet/compare/v1.26.2-beta.5...v1.26.2-beta.6) (2026-12-08)
 
 
