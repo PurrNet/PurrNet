@@ -434,7 +434,7 @@ namespace PurrNet.Modules
                 using var packet = BitPackerPool.Get(data.packet);
                 packet.ResetPositionAndMode(true);
 
-                long packetEndLong = data.packet.length * 8L;
+                long packetEndLong = packet.positionInBits + data.packet.length * 8L;
                 if (packetEndLong > int.MaxValue)
                     return;
                 int packetEnd = (int)packetEndLong;

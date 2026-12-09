@@ -219,20 +219,23 @@ namespace PurrNet.Modules
             }
         }
 
-        private void ProcessDeferredPacker(Connection conn, BitPacker stream)
+        private void ProcessDeferredPacker(Connection conn, BitPacker deferred)
         {
-            int byteLen = stream.length;
-            if (byteLen < sizeof(uint))
+            var byteData = deferred.ToByteData();
+            if (byteData.length < sizeof(uint))
                 return;
 
-            stream.ResetPositionAndMode(true);
+            // Wrap in a pooled wrapper (isWrapper == true) so downstream BitData consumers
+            // such as SpawnPacket.Dispose() never treat this buffer as owned and return
+            // `deferred` to BitPackerPool before DrainDeferred's finally block disposes it.
+            using var stream = BitPackerPool.Get(byteData);
             uint typeId = (uint)stream.ReadBits(32);
 
 #if UNITY_EDITOR || PURR_RUNTIME_PROFILING
             if (!Hasher.TryGetType(typeId, out var typeInfo))
             {
                 PurrLogger.LogError(
-                    $"Cannot find type with id {typeId}; type must not have been registered properly.\nData: {stream.ToByteData().ToString()}");
+                    $"Cannot find type with id {typeId}; type must not have been registered properly.\nData: {byteData.ToString()}");
                 return;
             }
 #endif
@@ -241,7 +244,7 @@ namespace PurrNet.Modules
 
 #if UNITY_EDITOR || PURR_RUNTIME_PROFILING
             if (ShouldTrackType(typeInfo))
-                Statistics.ReceivedBroadcast(typeInfo, stream.AsSegment());
+                Statistics.ReceivedBroadcast(typeInfo, byteData.segment);
 #endif
         }
 
