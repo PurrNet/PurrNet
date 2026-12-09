@@ -2129,6 +2129,7 @@ GameObject:
   - component: {fileID: 1680343671}
   - component: {fileID: 1680343750}
   - component: {fileID: 1680343760}
+  - component: {fileID: 1680343790}
   - component: {fileID: 1680343672}
   - component: {fileID: 1680343673}
   - component: {fileID: 1680343690}
@@ -3670,6 +3671,29 @@ MonoBehaviour:
   _barrierTimeoutSeconds: 60
   _warmupSeconds: 1.2
   _phaseSeconds: 1.6
+--- !u!114 &1680343790
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1680343622}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2af3e952746e4f2085a75a82547066cd, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: PurrNet.PlayModeTests::NTGravityRestScenario
+  _columns: 16
+  _stackHeight: 3
+  _clientFrameRate: 30
+  _lowGravity: -1.62
+  _launchSpeed: 3
+  _lowGravitySeconds: 1.5
+  _spawnTimeoutSeconds: 15
+  _sleepTimeoutSeconds: 20
+  _stayAsleepSeconds: 1.5
+  _despawnTimeoutSeconds: 30
+  _barrierTimeoutSeconds: 60
 --- !u!114 &1680343760
 MonoBehaviour:
   m_ObjectHideFlags: 0

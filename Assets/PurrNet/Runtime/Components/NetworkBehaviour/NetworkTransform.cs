@@ -1193,6 +1193,9 @@ namespace PurrNet
 
             if (!isLocalController)
             {
+                if (_resting && IsDynamicBody())
+                    return;
+
                 if (_resting && IsRawPoseUnchanged())
                     return;
 
@@ -1204,6 +1207,19 @@ namespace PurrNet
 
             if (!isLocalController)
                 _resting = IsInterpolationSettled();
+        }
+
+        private bool IsDynamicBody()
+        {
+#if UNITY_PHYSICS_3D
+            if (_hasRigidbody && _rb && !_rb.isKinematic)
+                return true;
+#endif
+#if UNITY_PHYSICS_2D
+            if (_hasRigidbody2D && _rb2d && _rb2d.bodyType == RigidbodyType2D.Dynamic)
+                return true;
+#endif
+            return false;
         }
 
         private bool IsRawPoseUnchanged()
