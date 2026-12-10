@@ -1,3 +1,10 @@
+## [1.26.2-beta.10](https://github.com/PurrNet/PurrNet/compare/v1.26.2-beta.9...v1.26.2-beta.10) (2026-12-10)
+
+
+### Bug Fixes
+
+* Scene objects clearing for memory ([15afc28](https://github.com/PurrNet/PurrNet/commit/15afc28196cc9fd01aa2aabc07311e7ff493fb89))
+
 ## [1.26.2-beta.9](https://github.com/PurrNet/PurrNet/compare/v1.26.2-beta.8...v1.26.2-beta.9) (2026-12-10)
 
 
