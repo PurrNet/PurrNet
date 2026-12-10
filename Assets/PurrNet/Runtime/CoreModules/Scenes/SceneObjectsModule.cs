@@ -50,19 +50,26 @@ namespace PurrNet.Modules
                 rootGameObjects = orderedRoot;
             }
 
-            for (var i = 0; i < rootGameObjects.Count; i++)
+            try
             {
-                var rootObject = rootGameObjects[i];
+                for (var i = 0; i < rootGameObjects.Count; i++)
+                {
+                    var rootObject = rootGameObjects[i];
 
-                if (!rootObject || rootObject.scene.handle != scene.handle) continue;
-                if (rootObject.TryGetComponent<PurrNetPoolRoot>(out _)) continue;
+                    if (!rootObject || rootObject.scene.handle != scene.handle) continue;
+                    if (rootObject.TryGetComponent<PurrNetPoolRoot>(out _)) continue;
 
-                rootObject.gameObject.GetComponentsInChildren(true, _sceneIdentities);
+                    rootObject.gameObject.GetComponentsInChildren(true, _sceneIdentities);
 
-                if (_sceneIdentities.Count == 0) continue;
+                    if (_sceneIdentities.Count == 0) continue;
 
-                rootObject.gameObject.MakeSureAwakeIsCalled();
-                networkIdentities.AddRange(_sceneIdentities);
+                    rootObject.gameObject.MakeSureAwakeIsCalled();
+                    networkIdentities.AddRange(_sceneIdentities);
+                }
+            }
+            finally
+            {
+                _sceneIdentities.Clear();
             }
 
             onPostSceneLoad?.Invoke(scene);
