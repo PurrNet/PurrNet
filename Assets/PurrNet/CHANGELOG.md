@@ -1,3 +1,10 @@
+## [1.26.2-beta.9](https://github.com/PurrNet/PurrNet/compare/v1.26.2-beta.8...v1.26.2-beta.9) (2026-12-10)
+
+
+### Bug Fixes
+
+* Network Transform rest improvements ([f8034a6](https://github.com/PurrNet/PurrNet/commit/f8034a6a3b5a1db4137effe599ae1f92f209e63c))
+
 ## [1.26.2-beta.8](https://github.com/PurrNet/PurrNet/compare/v1.26.2-beta.7...v1.26.2-beta.8) (2026-12-09)
 
 
