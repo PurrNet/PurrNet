@@ -584,7 +584,7 @@ namespace PurrNet.Modules
             return true;
         }
 
-        private unsafe bool TryQueueSameTargets(IReadOnlyList<PlayerID> targets, in UnionRPCHeader header,
+        private bool TryQueueSameTargets(IReadOnlyList<PlayerID> targets, in UnionRPCHeader header,
             in BitData content, Channel channel)
         {
             var group = _lastGroup;
@@ -594,8 +594,22 @@ namespace PurrNet.Modules
                 !MatchesLastTargets(targets))
                 return false;
 
-            // Exactly one destination buffer. Append directly instead of encoding a temporary
-            // entry and bit-copying it again. Leave MTU splits and solo sends to QueueShared.
+            // A full packet doesn't invalidate the recipient list. Flush it and encode
+            // against an empty header without looking up every observer again.
+            if (TryWriteGroupEntry(group, header, content))
+                return true;
+            if (group.batchCount == 0)
+                return false;
+
+            SendGroup(group);
+            ResetGroupContent(group);
+            if (_sendAsImmediate)
+                onImmediateAutoFlush?.Invoke();
+            return TryWriteGroupEntry(group, header, content);
+        }
+
+        private unsafe bool TryWriteGroupEntry(SharedRPCBatch group, in UnionRPCHeader header, in BitData content)
+        {
             var data = group.data;
             int before = data.positionInBits;
             try
@@ -877,9 +891,13 @@ namespace PurrNet.Modules
                 }
 
                 ref var batch = ref _batches[idx];
-                if (batch.batchCount == 0 && (_newGroup.Count == 0 || batch.cachedMTU == newGroupMtu))
+                // Reliable streams can share the smallest packet budget even while peers
+                // discover different path MTUs. A single oversized entry still falls
+                // back to each member's own MTU. Keep unreliable packet boundaries intact.
+                if (batch.batchCount == 0 && (_newGroup.Count == 0 || batch.cachedMTU == newGroupMtu ||
+                                              !IsUnreliable(channel)))
                 {
-                    newGroupMtu = batch.cachedMTU;
+                    newGroupMtu = _newGroup.Count == 0 ? batch.cachedMTU : Math.Min(newGroupMtu, batch.cachedMTU);
                     _newGroup.Add(idx);
                     continue;
                 }

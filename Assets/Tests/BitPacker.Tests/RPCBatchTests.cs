@@ -25,13 +25,14 @@ public class RPCBatchTests
         PlayerBroadcastDelegate<RPCBatchPacket> _callback;
 
         public int mtu = int.MaxValue;
+        public Func<PlayerID, int> mtuForPlayer;
         public MTUExceededBehaviour mtuExceededBehaviour { get; set; } = MTUExceededBehaviour.Fragment;
         public PlayerID deliveringTarget { get; private set; }
         public Channel deliveringChannel { get; private set; }
         public IReadOnlyList<CapturedBatch> sent => _sent;
         public IReadOnlyList<CapturedBatch> sentImmediate => _sentImmediate;
 
-        public int GetMTU(PlayerID player, Channel channel, bool asServer) => mtu;
+        public int GetMTU(PlayerID player, Channel channel, bool asServer) => mtuForPlayer?.Invoke(player) ?? mtu;
 
         public void Send(PlayerID player, RPCBatchPacket packet, Channel channel, MTUExceededBehaviour? mtuOverride = null)
         {
@@ -383,6 +384,40 @@ public class RPCBatchTests
         Assert.That(Delivered(targets[2]), Is.EqualTo(System.Linq.Enumerable.Range(12, 12)));
         Assert.That(Delivered(targets[0]), Is.EqualTo(System.Linq.Enumerable.Range(0, 24)));
         Assert.That(Delivered(targets[1]), Is.EqualTo(Delivered(targets[0])));
+    }
+
+    [TestCase(Channel.ReliableOrdered)]
+    [TestCase(Channel.ReliableUnordered)]
+    public void MixedMtuFanoutSharesSmallPacketsAndPreservesOversizedEntries(Channel channel)
+    {
+        var targets = new List<PlayerID> { new(11, false), new(12, false), new(13, false) };
+        using var backend = new TestRPCBatchBackend { mtuForPlayer = p => p == targets[1] ? 64 : 256 };
+        var received = new Dictionary<BatchKey, List<int>>();
+        using var batch = new RPCBatch(backend,
+            (_, header, content, _) => RecordReceived(backend, received, header, content));
+        using var payload = BitPackerPool.Get();
+        for (int i = 0; i < 24; ++i)
+        {
+            WritePayload(payload, i, 12);
+            batch.Queue(targets, MakeHeader(channel, i), new BitData(payload), channel);
+        }
+        batch.Flush();
+        Assert.Greater(backend.Count(targets[1], channel), 1);
+        foreach (var target in targets)
+            Assert.AreEqual(backend.Count(targets[1], channel), backend.Count(target, channel));
+        foreach (var packet in backend.sent)
+            Assert.Less(packet.data.positionInBytes + 10, 64);
+
+        for (int i = 24; i < 30; ++i)
+        {
+            WritePayload(payload, i, i == 25 ? 100 : 12);
+            batch.Queue(targets, MakeHeader(channel, i), new BitData(payload), channel);
+        }
+        batch.Flush();
+        backend.DeliverAll();
+        foreach (var target in targets)
+            Assert.That(received[new BatchKey { playerId = target, channel = channel }],
+                Is.EqualTo(System.Linq.Enumerable.Range(0, 30)));
     }
 
     [Test]
