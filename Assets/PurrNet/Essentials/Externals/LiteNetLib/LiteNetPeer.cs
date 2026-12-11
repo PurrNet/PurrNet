@@ -400,6 +400,9 @@ namespace LiteNetLib
                 {
                     if (_unreliablePendingCount == _unreliableChannel.Length)
                         Array.Resize(ref _unreliableChannel, _unreliablePendingCount*2);
+                    var cached = _unreliableChannel[_unreliablePendingCount];
+                    if (cached != null)
+                        NetManager.PoolRecycle(cached);
                     _unreliableChannel[_unreliablePendingCount++] = packet._packet;
                 }
             }
@@ -704,25 +707,35 @@ namespace LiteNetLib
                 return;
             }
 
-            //Else just send
-            NetPacket packet = NetManager.PoolGetPacket(headerSize + length);
-            packet.Property = property;
-            data.CopyTo(new Span<byte>(packet.RawData, headerSize, length));
-            packet.UserData = userData;
-
-            if (channel == null) //unreliable
+            int size = headerSize + length;
+            if (channel == null)
             {
                 lock (_unreliableChannelLock)
                 {
                     if (_unreliablePendingCount == _unreliableChannel.Length)
-                        Array.Resize(ref _unreliableChannel, _unreliablePendingCount*2);
-                    _unreliableChannel[_unreliablePendingCount++] = packet;
+                        Array.Resize(ref _unreliableChannel, _unreliablePendingCount * 2);
+
+                    // The sending thread owns the other array until the next swap. Reuse this
+                    // slot in place without contending with receive and reliable traffic.
+                    var queued = _unreliableChannel[_unreliablePendingCount];
+                    if (queued == null)
+                        queued = NetManager.PoolGetPacket(size);
+                    else if (queued.RawData.Length < size)
+                        queued.RawData = new byte[size];
+                    queued.Size = size;
+                    queued.RawData[0] = (byte)PacketProperty.Unreliable;
+                    queued.UserData = userData;
+                    data.CopyTo(new Span<byte>(queued.RawData, headerSize, length));
+                    _unreliableChannel[_unreliablePendingCount++] = queued;
                 }
+                return;
             }
-            else
-            {
-                channel.AddToQueue(packet);
-            }
+
+            var packet = NetManager.PoolGetPacket(size);
+            packet.Property = property;
+            data.CopyTo(new Span<byte>(packet.RawData, headerSize, length));
+            packet.UserData = userData;
+            channel.AddToQueue(packet);
         }
 
         public void Disconnect(byte[] data) =>
@@ -1385,7 +1398,12 @@ namespace LiteNetLib
                 {
                     var packet = _unreliableSecondQueue[i];
                     SendUserData(packet);
-                    NetManager.PoolRecycle(packet);
+                    packet.UserData = null;
+                    if (i >= NetManager.UnreliableQueueCacheSize || packet.RawData.Length > NetConstants.MaxPacketSize)
+                    {
+                        _unreliableSecondQueue[i] = null;
+                        NetManager.PoolRecycle(packet);
+                    }
                 }
             }
 

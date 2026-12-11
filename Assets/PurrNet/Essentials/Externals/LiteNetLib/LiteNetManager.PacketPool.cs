@@ -17,6 +17,12 @@ namespace LiteNetLib
         /// </summary>
         public int PacketPoolSize = 1000;
 
+        /// <summary>
+        /// Number of ordinary unreliable packets retained in each of a peer's two send queues.
+        /// Grows on demand. Zero keeps all recycling in the shared pool.
+        /// </summary>
+        public int UnreliableQueueCacheSize;
+
         public int PoolCount => _poolCount + _largePoolCount;
 
         private static int LargePacketBucket(int size, out int capacity)
@@ -82,7 +88,8 @@ namespace LiteNetLib
                 if (packet == null)
                     return new NetPacket(size);
                 
-                _poolHead = _poolHead.Next;
+                _poolHead = packet.Next;
+                packet.Next = null;
                 _poolCount--;
             }
             

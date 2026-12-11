@@ -172,6 +172,10 @@ namespace PurrNet.Transports
 
             _server = new NetManager(_serverListener)
             {
+                // A tick can enqueue many MTUs per peer before the socket thread drains them.
+                // Keep the common burst peer-local and leave the shared pool for reliable traffic.
+                UnreliableQueueCacheSize = 32,
+                PacketPoolSize = 4096,
                 UnconnectedMessagesEnabled = true,
                 PingInterval = 900,
                 AutoRecycle = true,

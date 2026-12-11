@@ -198,6 +198,47 @@ namespace PurrNet.Tests
             }
         }
 
+        [Test]
+        public void UnreliableQueueReusesSlotsAcrossBurstsAndPooledSends()
+        {
+            using var network = new Network(false, false, 1);
+            var peer = network.Peers[0];
+            network.Clients[0].UnreliableQueueCacheSize = 4;
+            var payload = new byte[64];
+            for (int round = 0; round < 12; round++)
+            {
+                int count = round % 3 == 0 ? 17 : 3;
+                int expected = network.ServerListener.Received + count;
+                for (int i = 0; i < count; i++)
+                {
+                    for (int j = 0; j < payload.Length; j++)
+                        payload[j] = (byte)j;
+
+                    if (i == 1 && round % 3 == 1)
+                    {
+                        var packet = peer.CreatePacketFromPool(DeliveryMethod.Unreliable);
+                        payload.CopyTo(packet.Data, packet.UserDataOffset);
+                        peer.SendPooledPacket(packet, payload.Length);
+                    }
+                    else
+                    {
+                        peer.Send(payload, DeliveryMethod.Unreliable);
+                    }
+
+                    Array.Clear(payload, 0, payload.Length);
+                }
+
+                for (int wait = 0; wait < 1000 && network.ServerListener.Received < expected; wait++)
+                {
+                    network.Pump();
+                    if (wait > 10)
+                        Thread.Sleep(1);
+                }
+                Assert.AreEqual(expected, network.ServerListener.Received);
+                network.AssertValid();
+            }
+        }
+
         [TestCase(false, false)]
         [TestCase(false, true)]
         [TestCase(true, false)]
