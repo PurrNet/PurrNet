@@ -621,8 +621,9 @@ public class RPCBatchTests
         }
     }
 
-    [Test]
-    public void OversizedFanoutEntryUpgradesToReliablePerTarget()
+    [TestCase(false)]
+    [TestCase(true)]
+    public void OversizedFanoutEntryUpgradesToReliablePerTarget(bool hasPendingGroup)
     {
         var targets = new[]
         {
@@ -636,6 +637,11 @@ public class RPCBatchTests
             (_, header, content, _) => RecordReceived(backend, received, header, content));
         using var payload = BitPackerPool.Get();
 
+        if (hasPendingGroup)
+        {
+            WritePayload(payload, 1, 8);
+            batch.Queue(targets, MakeHeader(Channel.Unreliable, 1), new BitData(payload), Channel.Unreliable);
+        }
         WritePayload(payload, 0, 100);
         batch.Queue(targets, MakeHeader(Channel.Unreliable, 0), new BitData(payload), Channel.Unreliable,
             mtuOverride: MTUBehaviour.UpgradeToReliable);
@@ -643,13 +649,16 @@ public class RPCBatchTests
 
         for (int i = 0; i < targets.Length; i++)
         {
-            Assert.That(backend.Count(targets[i], Channel.Unreliable), Is.Zero);
+            Assert.That(backend.Count(targets[i], Channel.Unreliable), Is.EqualTo(hasPendingGroup ? 1 : 0));
             Assert.That(backend.Count(targets[i], Channel.ReliableOrdered), Is.EqualTo(1));
         }
 
         backend.DeliverAll();
         for (int i = 0; i < targets.Length; i++)
         {
+            if (hasPendingGroup)
+                Assert.That(received[new BatchKey { playerId = targets[i], channel = Channel.Unreliable }],
+                    Is.EqualTo(new[] { 1 }));
             Assert.That(received[new BatchKey { playerId = targets[i], channel = Channel.ReliableOrdered }],
                 Is.EqualTo(new[] { 0 }));
         }

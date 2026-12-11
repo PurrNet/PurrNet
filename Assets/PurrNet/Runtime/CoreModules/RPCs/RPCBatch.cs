@@ -862,32 +862,16 @@ namespace PurrNet.Modules
                         if (group.appendOp == op)
                             continue;
 
-
                         group.appendOp = op;
                         if (TryAppendToGroup(group, header, content, contentLen, stateVersion))
                             continue;
 
-                        // Oversized entry: fall back to the per-batch path for every member.
-                        var members = ListPool<int>.Instantiate();
-                        members.AddRange(group.members);
-                        for (int m = members.Count - 1; m >= 0; m--)
-                        {
-                            if (_batches[members[m]].groupPlusOne != 0)
-                                DetachFromGroup(members[m]);
-                        }
-
-                        for (int m = 0; m < members.Count; m++)
-                        {
-                            ref var member = ref _batches[members[m]];
-                            QueueCached(member.key.playerId, header, content, contentLen, channel, stateVersion,
-                                mtuOverride);
-                        }
-
-                        ListPool<int>.Destroy(members);
-                        continue;
+                        // The previous packet has been flushed. Let this loop visit each
+                        // recipient once, including those still ahead of the current index.
+                        ReleaseGroup(g);
                     }
-
-                    DetachFromGroup(idx);
+                    else
+                        DetachFromGroup(idx);
                 }
 
                 ref var batch = ref _batches[idx];
@@ -912,8 +896,7 @@ namespace PurrNet.Modules
                 if (TryAppendToGroup(group, header, content, contentLen, stateVersion))
                     return;
 
-                while (group.members.Count > 0)
-                    DetachFromGroup(group.members[group.members.Count - 1]);
+                ReleaseGroup(_batches[_newGroup[0]].groupPlusOne - 1);
             }
 
             for (int i = 0; i < _newGroup.Count; i++)
