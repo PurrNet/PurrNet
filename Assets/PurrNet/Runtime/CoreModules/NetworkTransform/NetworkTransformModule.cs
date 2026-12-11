@@ -551,7 +551,7 @@ namespace PurrNet.Modules
                         }
                     }
 
-                    // Anything not recorded must not become an acked baseline on the sender â€”
+                    // Anything not recorded must not become an acked baseline on the sender —
                     // acks are packet-granular, so a NACK is the only per-entry signal.
                     if (!recorded)
                     {
@@ -633,7 +633,7 @@ namespace PurrNet.Modules
                 }
             }
 
-            // Only sample the clock offset from packets that decoded cleanly â€” the
+            // Only sample the clock offset from packets that decoded cleanly — the
             // rollback above doesn't cover offset state, so a malformed packet must
             // not touch it.
             if (committed)
@@ -1613,7 +1613,7 @@ namespace PurrNet.Modules
             NTLastAdaptiveWrite lastWrite = null;
             bool hasLastWrite = nt.hasSyncStrategy && (lastWrite = stream.GetAdaptive(nt)) != null;
 
-            // Suppression must not depend on baseline age â€” a resting object's baseline never
+            // Suppression must not depend on baseline age — a resting object's baseline never
             // refreshes, and re-sending absolutes for it every 32 packets floods static scenes.
             if (!force && hasAcked && baseline.revision == nt.capturedRevision &&
                 (!nt.hasSyncStrategy || !hasLastWrite ||
