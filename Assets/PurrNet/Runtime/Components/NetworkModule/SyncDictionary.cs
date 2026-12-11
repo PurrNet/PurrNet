@@ -94,29 +94,27 @@ namespace PurrNet
         private bool _isDirty;
         private bool _wasLastDirty;
         private TickManager _subscribedTicker;
-        private bool _isSubscribedToTickManager;
+        private int _tickHandle;
 
         private void SubscribeToTickManager()
         {
-            if (_isSubscribedToTickManager || !parent)
+            if (_subscribedTicker != null || !parent)
                 return;
 
             var ticker = networkManager ? networkManager.tickModule : null;
             if (ticker == null)
                 return;
 
-            _isSubscribedToTickManager = true;
             _subscribedTicker = ticker;
-            ticker.AddTickListener(this);
+            _tickHandle = ticker.AddModuleTick(this);
         }
 
         private void UnsubscribeFromTickManager()
         {
-            if (!_isSubscribedToTickManager)
+            if (_subscribedTicker == null)
                 return;
 
-            _isSubscribedToTickManager = false;
-            _subscribedTicker?.RemoveTickListener(this);
+            _subscribedTicker.RemoveModuleTick(_tickHandle, this);
             _subscribedTicker = null;
         }
 

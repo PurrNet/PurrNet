@@ -564,25 +564,65 @@ namespace PurrNet.Modules
                 channel);
         }
 
-        private bool TryQueueSameTargets(IReadOnlyList<PlayerID> targets, in UnionRPCHeader header,
+        private bool MatchesLastTargets(IReadOnlyList<PlayerID> targets)
+        {
+            // NetworkIdentity observers are lists. Avoid an interface call per observer on
+            // every RPC, but still compare all IDs: the list can change in place.
+            if (targets is List<PlayerID> observers)
+            {
+                for (int i = 0; i < _lastTargetCount; i++)
+                    if (observers[i] != _lastTargets[i])
+                        return false;
+            }
+            else
+            {
+                for (int i = 0; i < _lastTargetCount; i++)
+                    if (targets[i] != _lastTargets[i])
+                        return false;
+            }
+
+            return true;
+        }
+
+        private unsafe bool TryQueueSameTargets(IReadOnlyList<PlayerID> targets, in UnionRPCHeader header,
             in BitData content, Channel channel)
         {
             var group = _lastGroup;
             if (group == null || channel != _lastChannel || targets.Count != _lastTargetCount ||
                 _lastGroupIndex < 0 || _lastGroupIndex >= _groups.Count || _groups[_lastGroupIndex] != group ||
-                group.modCount != _lastGroupMod || group.members.Count != targets.Count)
+                group.modCount != _lastGroupMod || group.members.Count != _lastTargetCount ||
+                !MatchesLastTargets(targets))
                 return false;
 
-            for (int i = 0; i < targets.Count; i++)
+            // Exactly one destination buffer. Append directly instead of encoding a temporary
+            // entry and bit-copying it again. Leave MTU splits and solo sends to QueueShared.
+            var data = group.data;
+            int before = data.positionInBits;
+            try
             {
-                if (targets[i] != _lastTargets[i])
+                NativeDeltaPacker<UnionRPCHeader>.WriteFunc(data, group.lastHeader, header);
+                DeltaPackInteger.WriteIndex(data, group.lastDataLen, content.bitLength);
+                long bytes = (data.positionInBits + (long)content.bitLength.value + 7) >> 3;
+                if (bytes + 10 >= group.cachedMTU)
+                {
+                    data.SetBitPosition(before);
                     return false;
+                }
+
+                if (content.bitLength.value > 0)
+                    data.WriteBitDataWithoutConsumingIt(content);
+            }
+            catch
+            {
+                data.SetBitPosition(before);
+                throw;
             }
 
-            EnsureEntryCache();
-            ResetEntryCache();
-            ulong stateVersion = NextStateVersion();
-            return TryAppendToGroup(group, header, content, content.bitLength, stateVersion);
+            ++group.batchCount;
+            group.lastHeader = header;
+            group.lastDataLen = content.bitLength;
+            group.stateVersion = NextStateVersion();
+            return true;
         }
 
         private void RememberTargets(IReadOnlyList<PlayerID> targets, Channel channel)

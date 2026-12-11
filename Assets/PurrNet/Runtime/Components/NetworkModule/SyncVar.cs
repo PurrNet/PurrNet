@@ -13,8 +13,6 @@ namespace PurrNet
     [Serializable]
     public partial class SyncVar<T> : NetworkModule, ISerializationCallbackReceiver, ITickListener
     {
-        private TickManager _tickManager;
-
         [SerializeField, PurrLock] private T _value;
 
         private bool _isDirty;
@@ -42,8 +40,6 @@ namespace PurrNet
         public event ActionWithOld onChangedWithOld;
 
         public bool isControllingSyncVar { get; private set; }
-
-        private bool _isSubscribedToTickManager;
 
         private bool _ignoreServerUpdates;
 
@@ -88,6 +84,7 @@ namespace PurrNet
 
         public override void OnPoolReset()
         {
+            UnsubscribeFromTickManager();
             onChanged = null;
             onChangedWithOld = null;
             isControllingSyncVar = false;
@@ -131,24 +128,24 @@ namespace PurrNet
         }
 
         private TickManager _subscribedTicker;
+        private int _tickHandle;
 
         private void SubscribeToTickManager()
         {
-            if (_isSubscribedToTickManager)
+            if (_subscribedTicker != null)
                 return;
 
-            _isSubscribedToTickManager = true;
             _subscribedTicker = networkManager.tickModule;
-            _subscribedTicker.AddTickListener(this);
+            _tickHandle = _subscribedTicker.AddModuleTick(this);
         }
 
         private void UnsubscribeFromTickManager()
         {
-            if (!_isSubscribedToTickManager)
+            if (_subscribedTicker == null)
                 return;
 
-            _isSubscribedToTickManager = false;
-            _subscribedTicker.RemoveTickListener(this);
+            _subscribedTicker.RemoveModuleTick(_tickHandle, this);
+            _subscribedTicker = null;
         }
 
         public override void OnInitializeModules()

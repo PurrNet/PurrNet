@@ -348,6 +348,44 @@ public class RPCBatchTests
     }
 
     [Test]
+    public void RepeatedObserverListHandlesPartialBytesMtuSplitsAndReplacementInPlace()
+    {
+        const Channel channel = Channel.Unreliable;
+        var targets = new List<PlayerID> { new(11, false), new(12, false), new(13, false) };
+        var first = targets[2];
+        var received = new Dictionary<BatchKey, List<int>>();
+        using var backend = new TestRPCBatchBackend { mtu = 64 };
+        using var batch = new RPCBatch(backend, (_, header, content, _) =>
+        {
+            RecordReceived(backend, received, header, content);
+            using (content.AutoScope())
+            {
+                for (int i = 0; i < 9; i++)
+                    Assert.AreEqual(header.rpcId.value + i, content.packer.ReadBits(8));
+                Assert.AreEqual(5, content.packer.ReadBits(3));
+            }
+        });
+        using var payload = BitPackerPool.Get();
+
+        for (int i = 0; i < 24; i++)
+        {
+            if (i == 12)
+                targets[2] = new PlayerID(14, false);
+            WritePayload(payload, i, 9);
+            payload.WriteBits(5, 3);
+            batch.Queue(targets, MakeHeader(channel, i), new BitData(payload), channel);
+        }
+        batch.Flush();
+        backend.DeliverAll();
+
+        List<int> Delivered(PlayerID player) => received[new BatchKey { playerId = player, channel = channel }];
+        Assert.That(Delivered(first), Is.EqualTo(System.Linq.Enumerable.Range(0, 12)));
+        Assert.That(Delivered(targets[2]), Is.EqualTo(System.Linq.Enumerable.Range(12, 12)));
+        Assert.That(Delivered(targets[0]), Is.EqualTo(System.Linq.Enumerable.Range(0, 24)));
+        Assert.That(Delivered(targets[1]), Is.EqualTo(Delivered(targets[0])));
+    }
+
+    [Test]
     public void QueueFanoutPreservesOrderAndChannelAcrossMtuSplits()
     {
         var targets = new[]
