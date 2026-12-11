@@ -30,6 +30,41 @@ public class BitPackerEdgeCaseTests
     }
 
     [Test]
+    public void CopySlicesPreservesSourceCursorAndDestinationEdges()
+    {
+        var random = new Random(1729);
+        using var source = BitPackerPool.Get();
+        for (int origin = 0; origin < 8; origin++)
+        for (int offset = 0; offset < 8; offset++)
+        foreach (int count in new[] { 1, 7, 8, 31, 57, 63, 64, 65, 79, 80, 127, 128, 129, 193 })
+        {
+            // End at the allocation boundary so a word read has no implicit padding.
+            var bytes = new byte[(origin + count + 7) / 8];
+            random.NextBytes(bytes);
+            source.MakeWrapper(new ByteData(bytes, 0, bytes.Length));
+            source.SetBitPosition(1);
+
+            _packer.ResetPositionAndMode(false);
+            _packer.WriteBits(ulong.MaxValue, 64);
+            _packer.WriteBits(ulong.MaxValue, 64);
+            _packer.WriteBits(ulong.MaxValue, 64);
+            _packer.WriteBits(ulong.MaxValue, 64);
+            _packer.SetBitPosition(offset);
+            _packer.WriteBitDataWithoutConsumingIt(new BitData(source, origin, count));
+            Assert.AreEqual(1, source.positionInBits);
+            Assert.AreEqual(offset + count, _packer.positionInBits);
+
+            for (int i = 0; i < offset + count + 8; i++)
+            {
+                int bit = i - offset + origin;
+                bool expected = i < offset || i >= offset + count || (bytes[bit >> 3] & (1 << (bit & 7))) != 0;
+                if (((_packer.buffer[i >> 3] & (1 << (i & 7))) != 0) != expected)
+                    Assert.Fail($"Unexpected bit {i} copying {count} bits from {origin} to {offset}");
+            }
+        }
+    }
+
+    [Test]
     public void Wrapper_LogicalSliceSurvivesReadResetsAndViews()
     {
         var buffer = new byte[32];

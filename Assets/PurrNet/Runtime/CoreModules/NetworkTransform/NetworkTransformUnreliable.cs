@@ -289,9 +289,7 @@ namespace PurrNet.Modules
         public ushort tick;
         public uint order;
         public List<NTUnreliableEntry> entries;
-        // A peer's own patch packet, or the transforms of a shared packet it got from a patch.
         public bool patch;
-        public List<NetworkID> excluded;
     }
 
     internal class NTUnreliableSendStream
@@ -682,8 +680,6 @@ namespace PurrNet.Modules
             {
                 if (ring[i].entries != null)
                     NTSharedEntries.Release(ring[i].entries);
-                if (ring[i].excluded != null)
-                    ListPool<NetworkID>.Destroy(ring[i].excluded);
                 ring[i] = default;
             }
         }

@@ -488,17 +488,17 @@ namespace PurrNet.Modules
 
                     bool recorded = false;
 
+                    bool found = _factory.TryGetIdentity(_scene, lastNid, out var identity);
                     if (!data.patch && stream.hasPatches &&
                         (short)(data.tick - stream.lastPatchTick) < NTUnreliable.MAX_BASELINE_AGE &&
-                        _factory.TryGetIdentity(_scene, lastNid, out var patchedIdentity) &&
-                        patchedIdentity is NetworkTransform patchedNt &&
+                        found && identity is NetworkTransform patchedNt &&
                         patchedNt.unreliableRecvHistory != null && patchedNt.unreliableRecvHistory.IsPatched(data.tick))
                     {
                         packet.SetBitPosition(bodyEnd);
                         continue;
                     }
 
-                    if (_factory.TryGetIdentity(_scene, lastNid, out var identity) && identity is NetworkTransform nt &&
+                    if (found && identity is NetworkTransform nt &&
                         (!asServer || nt.IsControlling(player, false)))
                     {
                         NetworkTransformState state = default;
@@ -551,7 +551,7 @@ namespace PurrNet.Modules
                         }
                     }
 
-                    // Anything not recorded must not become an acked baseline on the sender —
+                    // Anything not recorded must not become an acked baseline on the sender â€”
                     // acks are packet-granular, so a NACK is the only per-entry signal.
                     if (!recorded)
                     {
@@ -633,7 +633,7 @@ namespace PurrNet.Modules
                 }
             }
 
-            // Only sample the clock offset from packets that decoded cleanly — the
+            // Only sample the clock offset from packets that decoded cleanly â€” the
             // rollback above doesn't cover offset state, so a malformed packet must
             // not touch it.
             if (committed)
@@ -1573,28 +1573,21 @@ namespace PurrNet.Modules
             public int bits;
         }
 
+        // Least significant bit first: absolute + generation, or delta + repeat flag
+        // followed by the baseline distance only when it changes.
+        private static void WriteEntryHeader(BitPacker packer, bool absolute, byte gen, bool sameDist, int dist)
+        {
+            if (absolute)
+                packer.WriteBits(1UL | ((ulong)gen << 1), 9);
+            else if (sameDist)
+                packer.WriteBits(2, 2);
+            else
+                packer.WriteBits((ulong)(dist - 1) << 2, 2 + NTUnreliable.DISTANCE_BITS);
+        }
+
         private static void WriteEntry(BitPacker packer, in NTEntryPlan plan)
         {
-            if (plan.absolute)
-            {
-                packer.WriteBits(1, 1);
-                Packer<byte>.Write(packer, plan.gen);
-            }
-            else
-            {
-                packer.WriteBits(0, 1);
-
-                if (plan.sameDist)
-                {
-                    packer.WriteBits(1, 1);
-                }
-                else
-                {
-                    packer.WriteBits(0, 1);
-                    packer.WriteBits((ulong)(plan.dist - 1), NTUnreliable.DISTANCE_BITS);
-                }
-            }
-
+            WriteEntryHeader(packer, plan.absolute, plan.gen, plan.sameDist, plan.dist);
             packer.WriteBitsWithoutConsumingIt(plan.stateBits, plan.stateBits.positionInBits);
         }
 
@@ -1620,7 +1613,7 @@ namespace PurrNet.Modules
             NTLastAdaptiveWrite lastWrite = null;
             bool hasLastWrite = nt.hasSyncStrategy && (lastWrite = stream.GetAdaptive(nt)) != null;
 
-            // Suppression must not depend on baseline age — a resting object's baseline never
+            // Suppression must not depend on baseline age â€” a resting object's baseline never
             // refreshes, and re-sending absolutes for it every 32 packets floods static scenes.
             if (!force && hasAcked && baseline.revision == nt.capturedRevision &&
                 (!nt.hasSyncStrategy || !hasLastWrite ||
@@ -1802,9 +1795,9 @@ namespace PurrNet.Modules
             ref var slot = ref stream.ring[seq % NTUnreliable.RING_SIZE];
             if (slot.entries != null)
                 NTSharedEntries.Release(slot.entries);
-            if (slot.excluded != null)
-                ListPool<NetworkID>.Destroy(slot.excluded);
-            bool keepEntries = stream != _global;
+            // Shared packets never advance a follower's own baseline. Only the deferred
+            // anchor needs their entries for loss recovery, even when the ack is late.
+            bool keepEntries = stream != _global && (_global == null || stream.leader != _global || patch);
             if (keepEntries)
                 NTSharedEntries.Retain(pending);
             slot = new NTUnreliableSlot
@@ -1815,8 +1808,7 @@ namespace PurrNet.Modules
                 order = stream.nextOrder,
                 tick = _currentTick,
                 entries = keepEntries ? pending : null,
-                patch = patch,
-                excluded = CopyExcluded(excluded)
+                patch = patch
             };
 
             if (slot.anchor && stream.asServer)
@@ -1926,7 +1918,7 @@ namespace PurrNet.Modules
             public long budgetBits;
             public int keyCount;
             public int next;
-            public NTShareKey[] keys = new NTShareKey[64];
+            public NTShareKey[] keys = System.Array.Empty<NTShareKey>();
             public BitPacker packet;
             public List<NTUnreliableEntry> entries;
             public NTUnreliableSendStream origin;
@@ -1964,7 +1956,8 @@ namespace PurrNet.Modules
                 return false;
 
             var pending = stream.pending;
-            if (_shareKeys.Length < pending.Count)
+            bool global = stream == _global;
+            if (!global && _shareKeys.Length < pending.Count)
                 System.Array.Resize(ref _shareKeys, System.Math.Max(pending.Count, _shareKeys.Length * 2));
 
             for (int i = 0; i < pending.Count;)
@@ -1992,6 +1985,15 @@ namespace PurrNet.Modules
                 {
                     pending.RemoveAt(i);
                     stream.SetPending(nt, false);
+                    continue;
+                }
+
+                // Global packets are already shared by construction. No other stream will
+                // search for matching keys or replay their adaptive state.
+                if (global)
+                {
+                    keyCount++;
+                    i++;
                     continue;
                 }
 
@@ -2093,15 +2095,16 @@ namespace PurrNet.Modules
             record.packet = packet;
             record.entries = entries;
             NTSharedEntries.Retain(entries);
-            record.adaptive.AddRange(adaptive);
             record.mixed = false;
             if (stream == _global)
             {
                 if (record.refs.Length < _packetRefs.Count)
                     record.refs = new NTEntryRef[System.Math.Max(_packetRefs.Count, record.refs.Length * 2)];
                 _packetRefs.CopyTo(record.refs);
+                return;
             }
 
+            record.adaptive.AddRange(adaptive);
             if (record.keys.Length < keyCount)
                 record.keys = new NTShareKey[System.Math.Max(keyCount, record.keys.Length * 2)];
 
@@ -2179,7 +2182,7 @@ namespace PurrNet.Modules
             int i = start;
             for (; i < keyCount; i++)
             {
-                if (i > start && FindSharePacket(stream, i, keyCount) != null)
+                if (!keepRefs && i > start && FindSharePacket(stream, i, keyCount) != null)
                     break;
 
                 var nt = stream.pending[i];
@@ -2254,7 +2257,7 @@ namespace PurrNet.Modules
                     transform = nt
                 });
 
-                if (nt.hasSyncStrategy && stream.GetAdaptive(nt) is { } written)
+                if (!keepRefs && nt.hasSyncStrategy && stream.GetAdaptive(nt) is { } written)
                     _packetAdaptive.Add((nt.GetNTIndex(stream.asServer), written));
             }
 
@@ -2574,8 +2577,6 @@ namespace PurrNet.Modules
             ref var slot = ref peer.ring[seq % NTUnreliable.RING_SIZE];
             if (slot.entries != null)
                 NTSharedEntries.Release(slot.entries);
-            if (slot.excluded != null)
-                ListPool<NetworkID>.Destroy(slot.excluded);
             slot = new NTUnreliableSlot
             {
                 used = true,
@@ -2671,14 +2672,15 @@ namespace PurrNet.Modules
         private void ConvergeExceptions(NTUnreliableSendStream peer)
         {
             var g = _global;
+            bool compact = false;
             for (int o = peer.overrides.Count - 1; o >= 0; o--)
             {
                 int i = peer.overrides[o];
                 if (i >= g.baselines.Length || i >= _byIndex.Count || _byIndex[i] is not { } nt)
                     continue;
 
-                var x = peer.baselines[i];
-                var y = g.baselines[i];
+                ref var x = ref peer.baselines[i];
+                ref var y = ref g.baselines[i];
                 if (!x.has || !y.has || x.tick != y.tick || x.gen != y.gen || x.genEpoch != y.genEpoch ||
                     x.revision != y.revision || !VelocityEquals(x.velocity, y.velocity) || !x.state.Equals(y.state))
                     continue;
@@ -2691,9 +2693,30 @@ namespace PurrNet.Modules
                 peer.overrides[o] = peer.overrides[last];
                 peer.overrides.RemoveAt(last);
                 peer.overrideByIndex[i] = false;
-                if (peer.pendingByIndex[i] && !RemovePending(peer, nt.ntNid))
+                if (peer.pendingByIndex[i])
+                {
                     peer.pendingByIndex[i] = false;
+                    compact = true;
+                }
             }
+
+            // Many exceptions converge on the same anchor. Remove them in one stable
+            // pass instead of searching and shifting the sorted list for each one.
+            if (!compact)
+                return;
+
+            var pending = peer.pending;
+            int write = 0;
+            for (int read = 0; read < pending.Count; read++)
+            {
+                var nt = pending[read];
+                if (!IsLive(nt) || !peer.IsPending(nt))
+                    continue;
+                if (write != read)
+                    pending[write] = nt;
+                write++;
+            }
+            pending.RemoveRange(write, pending.Count - write);
         }
 
         private bool[] _globalChanged = new bool[0];
@@ -3060,9 +3083,9 @@ namespace PurrNet.Modules
                     int index = nt.GetNTIndex(_asServer);
                     if (IsSendCandidate(nt, player, localPlayer))
                     {
-                        AddException(peer, index);
-                        ClearBaseline(peer, nid);
-                        ClearAdaptive(peer, nid);
+                        // The registry lookup above already resolved the observer change.
+                        AddException(peer, index, new NTBaselineSlot { hasFloor = true, floorTick = _currentTick });
+                        peer.SetAdaptiveAt(index, null);
                     }
                     else
                     {
@@ -3239,11 +3262,11 @@ namespace PurrNet.Modules
                 var entries = record.entries;
                 for (int e = 0; e < entries.Count && peer.overrides.Count > 0; e++)
                 {
-                    var nt = entries[e].transform;
-                    int index = nt is null ? -1 : nt.GetNTIndex(_asServer);
+                    ref var entry = ref record.refs[e];
+                    int index = entry.index;
                     if (peer.IsOverridden(index))
                     {
-                        _globalExcluded.Add(entries[e].nid);
+                        _globalExcluded.Add(entry.nid);
                         if (_globalForcedSet.Add(index))
                             _globalForced.Add(index);
                     }
@@ -3267,7 +3290,8 @@ namespace PurrNet.Modules
         }
 
         private BitPacker _observedPacker;
-        private List<NTUnreliableEntry> _observedEntries;
+        private NTSharedEntries _observedEntries;
+        private int _observedCount;
         private int _observedCountPos;
         private int _observedLastDist;
         private NetworkID _observedLastNid;
@@ -3317,7 +3341,10 @@ namespace PurrNet.Modules
                     if (packer == null)
                     {
                         packer = _observedPacker = BitPackerPool.Get();
-                        _observedEntries = NTSharedEntries.Rent();
+                        // Only missing anchors can trigger repairs. Other packets need a
+                        // count on the wire but no per-transform snapshot list.
+                        _observedEntries = NTUnreliable.IsAnchorTick(_currentTick) ? NTSharedEntries.Rent() : null;
+                        _observedCount = 0;
                         _observedCountPos = packer.positionInBits;
                         Packer<int>.Write(packer, 0);
                         _observedLastDist = 0;
@@ -3333,31 +3360,22 @@ namespace PurrNet.Modules
                     DeltaPacker<NetworkID>.Write(packer, _observedLastNid, entryRef.nid);
                     _observedLastNid = entryRef.nid;
 
+                    WriteEntryHeader(packer, entryRef.absolute, entryRef.gen, sameDist, entryRef.dist);
                     if (entryRef.absolute)
                     {
-                        packer.WriteBits(1, 1);
-                        Packer<byte>.Write(packer, entryRef.gen);
-                        ((NTSharedEntries)_observedEntries).hasAbsolute = true;
+                        if (_observedEntries != null)
+                            _observedEntries.hasAbsolute = true;
                     }
                     else
                     {
-                        packer.WriteBits(0, 1);
-                        if (sameDist)
-                        {
-                            packer.WriteBits(1, 1);
-                        }
-                        else
-                        {
-                            packer.WriteBits(0, 1);
-                            packer.WriteBits((ulong)(entryRef.dist - 1), NTUnreliable.DISTANCE_BITS);
-                            _observedLastDist = entryRef.dist;
-                        }
+                        _observedLastDist = entryRef.dist;
                     }
 
                     packer.WriteBitsFrom(source, entryRef.bodyStart, entryRef.bodyBits);
                     // The shared stream holds these baselines: the peer's record only has to name
                     // the transforms, for the case where the packet is lost.
-                    _observedEntries.Add(new NTUnreliableEntry
+                    _observedCount++;
+                    _observedEntries?.Add(new NTUnreliableEntry
                     {
                         nid = entryRef.nid,
                         tick = _currentTick,
@@ -3393,7 +3411,7 @@ namespace PurrNet.Modules
 
             var lastPos = packer.positionInBits;
             packer.SetBitPosition(_observedCountPos);
-            Packer<int>.Write(packer, entries.Count);
+            Packer<int>.Write(packer, _observedCount);
             packer.SetBitPosition(lastPos);
 
             CommitPacket(player, peer, packer, entries, null, false, true);

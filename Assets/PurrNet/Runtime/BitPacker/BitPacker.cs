@@ -451,44 +451,23 @@ namespace PurrNet.Packing
                 return;
             }
 
-            bool hasIndependentByteAlignedSource = (bitOrigin & 7) == 0 && !ReferenceEquals(_buffer, other._buffer);
-            if (hasIndependentByteAlignedSource)
+            if ((bitOrigin & 7) == 0 && bits >= 80 && !_isReading && !ReferenceEquals(_buffer, other._buffer))
             {
-                if (bits >= 80 && !_isReading)
-                {
-                    CopyByteAlignedSourceToUnalignedDestination(other, bitOrigin >> 3, bits);
-                    return;
-                }
-
-                int sourcePosition = other._positionInBits;
-                other._positionInBits = bitOrigin;
-                int chunks = bits >> 6;
-                byte excess = (byte)(bits & 63);
-                for (int i = 0; i < chunks; i++)
-                    WriteBitsCore(other.ReadBitsCore(64), 64);
-                if (excess != 0)
-                    WriteBitsCore(other.ReadBitsCore(excess), excess);
-                other._positionInBits = sourcePosition;
+                CopyByteAlignedSourceToUnalignedDestination(other, bitOrigin >> 3, bits);
                 return;
             }
 
-            int beforeBitPosition = other._positionInBits;
-            other._positionInBits = bitOrigin;
-
-            try
+            // Read slices at their absolute offsets. The source cursor stays untouched even
+            // when copying many disjoint transform entries from the same packet.
+            while (bits >= 64)
             {
-                int chunks = bits >> 6;
-                byte excess = (byte)(bits & 63);
+                WriteBitsCore(other.PeekBitsAtWithoutChecks(bitOrigin, 64), 64);
+                bitOrigin += 64;
+                bits -= 64;
+            }
 
-                for (int i = 0; i < chunks; i++)
-                    WriteBitsCore(other.ReadBitsCore(64), 64);
-                if (excess != 0)
-                    WriteBitsCore(other.ReadBitsCore(excess), excess);
-            }
-            finally
-            {
-                other._positionInBits = beforeBitPosition;
-            }
+            if (bits != 0)
+                WriteBitsCore(other.PeekBitsAtWithoutChecks(bitOrigin, (byte)bits), (byte)bits);
         }
 
         private unsafe void CopyByteAlignedSourceToUnalignedDestination(BitPacker other, int sourceByteOrigin,
@@ -616,10 +595,13 @@ namespace PurrNet.Packing
             (uint)bits <= (uint)(_readEndInBits - _positionInBits);
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        internal unsafe ulong PeekBitsWithoutChecks(byte bits)
+        internal ulong PeekBitsWithoutChecks(byte bits) => PeekBitsAtWithoutChecks(_positionInBits, bits);
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private unsafe ulong PeekBitsAtWithoutChecks(int position, byte bits)
         {
-            int bytePos = _positionInBits >> 3;
-            int bitOffset = _positionInBits & 7;
+            int bytePos = position >> 3;
+            int bitOffset = position & 7;
             int available = _buffer.Length - bytePos;
 
             fixed (byte* b = &_buffer[bytePos])
