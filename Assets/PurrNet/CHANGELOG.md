@@ -1,3 +1,19 @@
+## [1.26.2-beta.11](https://github.com/PurrNet/PurrNet/compare/v1.26.2-beta.10...v1.26.2-beta.11) (2026-12-12)
+
+
+### Bug Fixes
+
+* queue oversized RPCs once per recipient when splitting a shared batch ([f39f9f9](https://github.com/PurrNet/PurrNet/commit/f39f9f9d5532f4778118e4cee4fcb979293b7bbf))
+
+
+### Performance Improvements
+
+* probe delayed reliable bursts before resending an entire window ([4e10e60](https://github.com/PurrNet/PurrNet/commit/4e10e601f8254393e2f828c08f13780955c2a3d3))
+* remove sync tick listeners by handle and append repeated observer RPCs directly ([4888441](https://github.com/PurrNet/PurrNet/commit/4888441eb7043b2e002fde89641c8222cae17612))
+* reuse bounded per-peer UDP send buffers across server ticks ([827328d](https://github.com/PurrNet/PurrNet/commit/827328de11dd99fe04ca8835254570cffb95b511))
+* reuse reliable RPC batches across packet boundaries and mixed path MTUs ([c313b3d](https://github.com/PurrNet/PurrNet/commit/c313b3d6dd306984c04c7f68fede7ca99abc8d0c))
+* streamline transform fanout, recovery tracking and unaligned bit copies ([0c12f0c](https://github.com/PurrNet/PurrNet/commit/0c12f0c05dbaa1f8ce1b26b8a98db97bb6971dba))
+
 ## [1.26.2-beta.10](https://github.com/PurrNet/PurrNet/compare/v1.26.2-beta.9...v1.26.2-beta.10) (2026-12-10)
 
 
