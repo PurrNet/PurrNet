@@ -3,6 +3,9 @@ on:
   push:
     branches: [ dev, release ]
   workflow_dispatch:
+# Pushes the version commit and tag, and creates the GitHub release
+permissions:
+  contents: write
 env:
   GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 jobs:
@@ -33,7 +36,8 @@ jobs:
       - name: Run Semantic Release
         id: release
         run: |
-          npx semantic-release > output.log || true
+          set -o pipefail
+          npx semantic-release 2>&1 | tee output.log
           if grep -q "Publishing version" output.log; then
             echo "new-release=true" >> $GITHUB_ENV
             VERSION=$(grep "Publishing version" output.log | sed -n 's/.*Publishing version \(.*\)$/\1/p')
