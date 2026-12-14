@@ -1774,9 +1774,23 @@ namespace PurrNet
             _addressableUsage?.Update();
 #endif
 
-            if (_transportLayer == null)
+            ReceiveNow();
+        }
+
+        private bool _isReceiving;
+
+        /// <summary>
+        /// Receives everything that has arrived so far instead of waiting for this manager's next Update.
+        /// Use it when your own code runs earlier in the frame and needs the newest messages.
+        /// Only immediate messages are dispatched right away, everything else still waits for the next tick.
+        /// Does nothing when called while messages are already being received. Call it from the main thread.
+        /// </summary>
+        public void ReceiveNow()
+        {
+            if (_transportLayer == null || _isReceiving)
                 return;
 
+            _isReceiving = true;
             SetReceiveDeferral(true);
 
             try
@@ -1786,6 +1800,7 @@ namespace PurrNet
             finally
             {
                 SetReceiveDeferral(false);
+                _isReceiving = false;
             }
         }
 
@@ -1939,11 +1954,21 @@ namespace PurrNet
 
             using (_receiveMessagesMarker.Auto())
             {
-                _serverBroadcast?.DrainDeferred();
-                _clientBroadcast?.DrainDeferred();
+                // A ReceiveNow from a handler here would dispatch newer messages before the rest of these
+                _isReceiving = true;
 
-                if (_transportLayer != null)
-                    _transportLayer.ReceiveMessages(delta);
+                try
+                {
+                    _serverBroadcast?.DrainDeferred();
+                    _clientBroadcast?.DrainDeferred();
+
+                    if (_transportLayer != null)
+                        _transportLayer.ReceiveMessages(delta);
+                }
+                finally
+                {
+                    _isReceiving = false;
+                }
             }
 
             using (_receiveFixedUpdateMarker.Auto())
