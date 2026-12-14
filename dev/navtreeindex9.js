@@ -1,5 +1,7 @@
 var NAVTREEINDEX9 =
 {
+"structPurrNet_1_1SceneID.html":[1,0,0,148],
+"structPurrNet_1_1SpawnPoint.html":[1,0,0,156],
 "structPurrNet_1_1SpawnPoint.html":[0,0,0,156],
 "structPurrNet_1_1SpawnRules.html":[1,0,0,157],
 "structPurrNet_1_1SpawnRules.html":[0,0,0,157],

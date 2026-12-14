@@ -1,5 +1,7 @@
 var NAVTREEINDEX8 =
 {
+"structPurrNet_1_1Modules_1_1PurrSceneSettings.html":[1,0,0,4,46],
+"structPurrNet_1_1Modules_1_1RPCPacketPacker.html":[0,0,0,4,51],
 "structPurrNet_1_1Modules_1_1RPCPacketPacker.html":[1,0,0,4,51],
 "structPurrNet_1_1Modules_1_1RpcRejection.html":[1,0,0,4,52],
 "structPurrNet_1_1Modules_1_1RpcRejection.html":[0,0,0,4,52],
@@ -247,7 +249,5 @@ var NAVTREEINDEX8 =
 "structPurrNet_1_1RpcRules.html":[0,0,0,144],
 "structPurrNet_1_1ScaleWithParent.html":[0,0,0,147],
 "structPurrNet_1_1ScaleWithParent.html":[1,0,0,147],
-"structPurrNet_1_1SceneID.html":[0,0,0,148],
-"structPurrNet_1_1SceneID.html":[1,0,0,148],
-"structPurrNet_1_1SpawnPoint.html":[1,0,0,156]
+"structPurrNet_1_1SceneID.html":[0,0,0,148]
 };
