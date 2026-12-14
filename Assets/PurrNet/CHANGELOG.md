@@ -1,3 +1,10 @@
+# [1.27.0-beta.2](https://github.com/PurrNet/PurrNet/compare/v1.27.0-beta.1...v1.27.0-beta.2) (2026-12-14)
+
+
+### Bug Fixes
+
+* explain when an instantiated prefab may be an Addressables copy of a registered one ([dea7778](https://github.com/PurrNet/PurrNet/commit/dea7778e78b79d4dc58696f97b02590222c5d2bb))
+
 # [1.27.0-beta.1](https://github.com/PurrNet/PurrNet/compare/v1.26.2-beta.11...v1.27.0-beta.1) (2026-12-14)
 
 
