@@ -1,3 +1,10 @@
+# [1.27.0-beta.1](https://github.com/PurrNet/PurrNet/compare/v1.26.2-beta.11...v1.27.0-beta.1) (2026-12-14)
+
+
+### Features
+
+* NetworkManager.ReceiveNow() receives what has arrived without waiting for the manager's next Update ([4c348a7](https://github.com/PurrNet/PurrNet/commit/4c348a7c21e6299bd9ede4686b249a235583b8e4))
+
 ## [1.26.2-beta.11](https://github.com/PurrNet/PurrNet/compare/v1.26.2-beta.10...v1.26.2-beta.11) (2026-12-12)
 
 
