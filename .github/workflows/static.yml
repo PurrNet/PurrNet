@@ -5,6 +5,10 @@ on:
     branches: [ release, dev ]
   workflow_dispatch:
 
+# Pushes the pages to gh-pages
+permissions:
+  contents: write
+
 jobs:
   docs:
     runs-on: ubuntu-latest
