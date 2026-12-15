@@ -1,0 +1,173 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using PurrNet.Logging;
+using PurrNet.Transports;
+using UnityEngine.Scripting;
+
+namespace PurrNet
+{
+    public sealed partial class NetworkManager
+    {
+        private bool ConsensusSelected => _transport is PurrTransport p && p.consensus;
+        private PurrTransport _consensusTransport;
+        private int _consensusSerial;
+        private bool _claimed;
+        private bool _createsRoom;
+        private string _consensusRoom;
+        private int _consensusPort;
+        private PlayerID? _consensusPlayer;
+        private List<PlayerID> _consensusPlayers;
+
+        // Bind once at runner discovery. The signature uses only PurrNet and
+        // BCL types so neither package needs a new assembly reference.
+        [Preserve]
+        private bool BindConsensus(out Func<(int serial, bool create, string room, int port)> request,
+            out Action<int, uint, uint> applied, out Action<int, DisconnectReason> close)
+        {
+            request = null;
+            applied = null;
+            close = null;
+            if (!ConsensusSelected) return false;
+            request = () =>
+            {
+                if (_consensusTransport == null) return default;
+                _claimed = true;
+                return (_consensusSerial, _createsRoom, _consensusRoom, _consensusPort);
+            };
+            applied = AppliedConsensus;
+            close = EndConsensus;
+            return true;
+        }
+
+#if PURRNET_SIMULATION
+        private static bool HasSimulation => true;
+#else
+        private static bool HasSimulation => false;
+#endif
+
+        private void StartConsensusClient(bool create)
+        {
+            if (!HasSimulation)
+            {
+                PurrLogger.LogError("Install PurrNet Simulation to use Consensus or switch PurrTransport to Player Hosted.");
+                return;
+            }
+            if (!_ready) Awake();
+            if (!_ready || _consensusTransport != null || clientState != ConnectionState.Disconnected ||
+                serverState != ConnectionState.Disconnected) return;
+            var relay = (PurrTransport)_transport;
+            if (!relay.isActiveAndEnabled || !isActiveAndEnabled)
+            {
+                PurrLogger.LogError("Enable NetworkManager and PurrTransport before starting a consensus room.");
+                return;
+            }
+            if (authenticator != null)
+            {
+                PurrLogger.LogError("The local consensus relay cannot run a server authenticator. Use Player Hosted for this game.");
+                return;
+            }
+            if (!Uri.TryCreate(relay.consensusUrl, UriKind.Absolute, out var url) ||
+                url.Scheme != "http" || url.Host != "127.0.0.1" || url.Port <= 0 ||
+                url.PathAndQuery != "/" || url.Fragment.Length != 0 || url.UserInfo.Length != 0)
+            {
+                PurrLogger.LogError("Set the Local PurrLay URL on PurrTransport to http://127.0.0.1:<port>/ for the local consensus trial.");
+                return;
+            }
+            string room = relay.roomName;
+            if (create && string.IsNullOrEmpty(room)) room = relay.roomName = Guid.NewGuid().ToString("N");
+            if (string.IsNullOrEmpty(room) || room.Length > 64 || !ValidRoomName(room))
+            {
+                PurrLogger.LogError("Set Room Name to 1–64 letters (A-Z, a-z), digits, underscores or hyphens.");
+                return;
+            }
+
+            _createsRoom = create;
+            _consensusRoom = room;
+            _consensusPort = url.Port;
+            if (unchecked(++_consensusSerial) == 0) ++_consensusSerial;
+            _consensusPlayers = new List<PlayerID>(2);
+            _consensusTransport = relay;
+            _claimed = false;
+            relay.stopSimulation = StopClient;
+            int serial = _consensusSerial;
+            relay.SimulationState(ConnectionState.Connecting);
+            if (CurrentConsensus(serial)) StartCoroutine(WaitForSimulation(serial));
+        }
+
+        // The runner may start later in this frame, or be finishing its previous game.
+        // Once it takes this request the simulation owns all network timeouts.
+        private IEnumerator WaitForSimulation(int serial)
+        {
+            yield return new UnityEngine.WaitForSecondsRealtime(5f);
+            if (_claimed || !CurrentConsensus(serial)) yield break;
+            EndConsensus(serial, DisconnectReason.ConnectionFailed);
+            PurrLogger.LogError("No simulation started. Use a scene with an active PurrRunner and a version of PurrNet Simulation that supports Consensus.");
+        }
+
+        static bool ValidRoomName(string room)
+        {
+            foreach (char ch in room)
+                if (!(ch >= 'a' && ch <= 'z' || ch >= 'A' && ch <= 'Z' ||
+                      ch >= '0' && ch <= '9' || ch == '-' || ch == '_')) return false;
+            return true;
+        }
+
+        private bool CurrentConsensus(int serial) => _consensusSerial == serial && _consensusTransport != null &&
+            _consensusTransport.clientState is ConnectionState.Connecting or ConnectionState.Connected;
+
+        private void AppliedConsensus(int serial, uint player, uint roster)
+        {
+            if (!CurrentConsensus(serial) || player == 0 || player > 2 || (roster & (1u << (int)(player - 1))) == 0) return;
+            if (!_consensusPlayer.HasValue)
+            {
+                _consensusPlayer = new PlayerID(player, false);
+                _consensusTransport.SimulationState(ConnectionState.Connected);
+                if (!CurrentConsensus(serial)) return;
+                OnLocalPlayerReceivedID(_consensusPlayer.Value);
+            }
+            for (uint slot = 0; slot < 2 && CurrentConsensus(serial); slot++)
+            {
+                var id = new PlayerID(slot + 1, false);
+                if ((roster & (1u << (int)slot)) != 0)
+                {
+                    if (_consensusPlayers.Contains(id)) continue;
+                    _consensusPlayers.Add(id);
+                    onPlayerJoined?.Invoke(id, false, false);
+                }
+                else if (_consensusPlayers.Remove(id)) OnPlayerLeft(id, false);
+            }
+        }
+
+        private void EndConsensus(int serial, DisconnectReason reason)
+        {
+            if (!CurrentConsensus(serial)) return;
+            var relay = _consensusTransport;
+            try
+            {
+                relay.SimulationState(ConnectionState.Disconnecting);
+                _consensusPlayer = null;
+                while (_consensusPlayers.Count > 0)
+                {
+                    int last = _consensusPlayers.Count - 1;
+                    var id = _consensusPlayers[last];
+                    _consensusPlayers.RemoveAt(last);
+                    OnPlayerLeft(id, false);
+                }
+            }
+            finally
+            {
+                _consensusPlayers = null;
+                _consensusPlayer = null;
+                relay.stopSimulation = null;
+                _consensusTransport = null;
+                try { relay.SimulationState(ConnectionState.Disconnected); }
+                finally
+                {
+                    _clientStopRequested = reason == DisconnectReason.ClientRequest;
+                    RaiseClientDisconnected(default, reason);
+                }
+            }
+        }
+    }
+}

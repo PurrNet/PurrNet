@@ -11,7 +11,7 @@ namespace PurrNet.Editor
         private static readonly string[] _editorAttributesExcludedProperties =
         {
             "_masterServer", "_roomName", "_region", "_host", "_timeoutInSeconds", "_useNat",
-            "_natResolveTimeout", "_webRtcStunServer", "_networkSimulation"
+            "_natResolveTimeout", "_webRtcStunServer", "_networkSimulation", "_hostingMode", "_consensusUrl"
         };
 
         protected override string[] editorAttributesExcludedProperties => _editorAttributesExcludedProperties;
@@ -23,6 +23,7 @@ namespace PurrNet.Editor
             "Past a limit, new rooms and joins are refused.");
 
         private SerializedProperty _masterServer;
+        private SerializedProperty _hostingMode;
         private SerializedProperty _roomName;
         private SerializedProperty _region;
         private SerializedProperty _host;
@@ -40,6 +41,7 @@ namespace PurrNet.Editor
         void OnEnable()
         {
             _masterServer = serializedObject.FindProperty("_masterServer");
+            _hostingMode = serializedObject.FindProperty("_hostingMode");
             _roomName = serializedObject.FindProperty("_roomName");
             _region = serializedObject.FindProperty("_region");
             _host = serializedObject.FindProperty("_host");
@@ -49,7 +51,7 @@ namespace PurrNet.Editor
             _webRtcStunServer = serializedObject.FindProperty("_webRtcStunServer");
             _networkSimulation = serializedObject.FindProperty("_networkSimulation");
 
-            if (!EditorApplication.isPlayingOrWillChangePlaymode)
+            if (!EditorApplication.isPlayingOrWillChangePlaymode && _hostingMode.intValue == 0)
                 LoadRegions();
         }
 
@@ -135,6 +137,35 @@ namespace PurrNet.Editor
             base.OnInspectorGUI();
 
             var transport = (PurrTransport)target;
+
+#if PURRNET_SIMULATION
+            var wasConsensus = _hostingMode.intValue != 0;
+            using (new EditorGUI.DisabledScope(EditorApplication.isPlayingOrWillChangePlaymode))
+                EditorGUILayout.PropertyField(_hostingMode);
+            if (_hostingMode.intValue != 0)
+            {
+                EditorGUILayout.PropertyField(_roomName);
+                EditorGUILayout.PropertyField(serializedObject.FindProperty("_consensusUrl"), new GUIContent("Local PurrLay URL"));
+                EditorGUILayout.HelpBox("StartHost creates a two-player room and joins as a client. " +
+                    "StartClient joins by room name. This trial requires the local simulation relay at " +
+                    "http://127.0.0.1:<port>/ and does not run server RPCs or direct connections.", MessageType.Info);
+                serializedObject.ApplyModifiedProperties();
+                return;
+            }
+            if (wasConsensus) LoadRegions();
+#else
+            if (_hostingMode.intValue != 0)
+            {
+                EditorGUILayout.HelpBox("This room requires PurrNet Simulation. Install it or switch to Player Hosted.", MessageType.Error);
+                if (GUILayout.Button("Switch to Player Hosted"))
+                {
+                    _hostingMode.intValue = 0;
+                    LoadRegions();
+                }
+                serializedObject.ApplyModifiedProperties();
+                return;
+            }
+#endif
 
             var oldMasterServer = _masterServer.stringValue;
             var masterRect = EditorGUILayout.GetControlRect(true, EditorGUI.GetPropertyHeight(_masterServer, true));

@@ -29,6 +29,11 @@
     "defineConstraints": [],
     "versionDefines": [
         {
+            "name": "dev.purrnet.simulation",
+            "expression": "",
+            "define": "PURRNET_SIMULATION"
+        },
+        {
             "name": "com.cysharp.unitask",
             "expression": "",
             "define": "UNITASK_PURRNET_SUPPORT"

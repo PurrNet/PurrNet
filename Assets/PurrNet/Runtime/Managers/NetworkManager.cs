@@ -494,7 +494,7 @@ namespace PurrNet
         /// Whether the network manager is a planned host.
         /// This is true even if the server or client is not yet connected or ready.
         /// </summary>
-        public bool isPlannedHost => ShouldStart(_startServerFlags) && ShouldStart(_startClientFlags);
+        public bool isPlannedHost => !ConsensusSelected && ShouldStart(_startServerFlags) && ShouldStart(_startClientFlags);
 
         /// <summary>
         /// Whether the network manager is a host.
@@ -510,7 +510,7 @@ namespace PurrNet
         public bool pendingHost =>
             clientState != ConnectionState.Disconnected && serverState != ConnectionState.Disconnected;
 
-        public bool isPlannedServerOnly => ShouldStart(_startServerFlags) && !ShouldStart(_startClientFlags);
+        public bool isPlannedServerOnly => !ConsensusSelected && ShouldStart(_startServerFlags) && !ShouldStart(_startClientFlags);
 
         /// <summary>
         /// Whether the network manager is a client only.
@@ -945,7 +945,7 @@ namespace PurrNet
         /// <summary>
         /// Gets the current player count.
         /// </summary>
-        public int playerCount => playerModule?.players.Count ?? 0;
+        public int playerCount => _consensusPlayers?.Count ?? playerModule?.players.Count ?? 0;
 
         /// <summary>
         /// Gets the current player list.
@@ -955,6 +955,7 @@ namespace PurrNet
         {
             get
             {
+                if (_consensusPlayers != null) return _consensusPlayers;
                 if (TryGetModule<PlayersManager>(isServer, out var playersManager))
                     return playersManager.players;
                 return Array.Empty<PlayerID>();
@@ -1057,9 +1058,9 @@ namespace PurrNet
         /// The local player of the network manager.
         /// If the local player is not set, this will return the default value of the player id.
         /// </summary>
-        public PlayerID localPlayer => _clientPlayersManager?.localPlayerId ?? default;
+        public PlayerID localPlayer => _consensusPlayer ?? _clientPlayersManager?.localPlayerId ?? default;
 
-        public bool isLocalPlayerReady => _clientPlayersManager?.localPlayerId.HasValue == true;
+        public bool isLocalPlayerReady => _consensusPlayer.HasValue || _clientPlayersManager?.localPlayerId.HasValue == true;
 
         internal bool keepsHostView => _serverPlayersManager != null && _serverPlayersManager.keepsHostView;
 
@@ -1743,6 +1744,12 @@ namespace PurrNet
             bool shouldStartServer = transport && ShouldStart(_startServerFlags);
             bool shouldStartClient = transport && ShouldStart(_startClientFlags);
 
+            if (shouldStartServer && shouldStartClient && ConsensusSelected)
+            {
+                StartHost();
+                return;
+            }
+
             if (shouldStartServer)
             {
 #if !UNITY_EDITOR
@@ -2161,6 +2168,11 @@ namespace PurrNet
         [StripInClientOnlyBuild]
         public void StartServer()
         {
+            if (ConsensusSelected)
+            {
+                PurrLogger.LogError("Consensus has no server. Create a room with StartHost or select Player Hosted.");
+                return;
+            }
             if (!_transport)
                 PurrLogger.Throw<InvalidOperationException>("Transport is not set (null).");
             
@@ -2503,9 +2515,15 @@ namespace PurrNet
         /// <summary>
         /// Starts as both a server and a client.
         /// isServer and isClient will both be true after connection is established.
+        /// With PurrTransport in Consensus mode, creates the room and joins as a client only.
         /// </summary>
         public void StartHost()
         {
+            if (ConsensusSelected)
+            {
+                StartConsensusClient(true);
+                return;
+            }
             StartServer();
             StartClient();
         }
@@ -2626,6 +2644,11 @@ namespace PurrNet
         /// </summary>
         public void StartClient()
         {
+            if (ConsensusSelected)
+            {
+                StartConsensusClient(false);
+                return;
+            }
             clientToServerConn = null;
             if (!_transport)
                 PurrLogger.Throw<InvalidOperationException>("Transport is not set (null).");
@@ -2702,6 +2725,15 @@ namespace PurrNet
 
         private void OnConnectionState(ConnectionState state, bool asServer)
         {
+            if (!asServer && ConsensusSelected)
+            {
+                // The simulation owns this connection and its roster. There is no
+                // PurrNet server handshake or set of RPC modules to start or tear down.
+                isClient = state == ConnectionState.Connected;
+                onClientConnectionState?.Invoke(state);
+                onAnyClientConnectionState?.Invoke(state);
+                return;
+            }
             if (asServer && _probingPromotionListen)
             {
                 if (state != ConnectionState.Connected)
@@ -2773,6 +2805,7 @@ namespace PurrNet
         /// </summary>
         public void StopServer()
         {
+            if (ConsensusSelected) return;
             _transport.StopServer(this);
         }
 
@@ -2782,6 +2815,11 @@ namespace PurrNet
         /// </summary>
         public void StopClient()
         {
+            if (_consensusTransport != null || ConsensusSelected)
+            {
+                EndConsensus(_consensusSerial, DisconnectReason.ClientRequest);
+                return;
+            }
             _clientStopRequested = true;
 
             if (_clientCoroutine != null)

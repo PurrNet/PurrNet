@@ -68,6 +68,14 @@ namespace PurrNet.Transports
         static string SignInValue(string value) =>
             string.IsNullOrWhiteSpace(value) ? null : value.Length > 64 ? value.Substring(0, 64) : value;
 
+        private enum HostingMode { PlayerHosted, Consensus }
+        [SerializeField, HideInInspector] private HostingMode _hostingMode;
+        [SerializeField, HideInInspector] private string _consensusUrl = "http://127.0.0.1:8080/";
+        internal string consensusUrl => _consensusUrl;
+        internal bool consensus => _hostingMode == HostingMode.Consensus;
+        internal Action stopSimulation;
+        internal void SimulationState(ConnectionState state) => clientState = state;
+
         [Header("Remote Settings")]
         [SerializeField, HideInInspector] private string _masterServer = "https://purrtransport.purrservers.com/";
         [SerializeField, HideInInspector] private string _roomName;
@@ -193,7 +201,7 @@ namespace PurrNet.Transports
 
         /// <summary>Client protocol, or None unless connected.</summary>
         public ConnectionProtocol clientConnectionProtocol => _clientState == ConnectionState.Connected
-            ? (clientUsesDirectWebRtc ? ConnectionProtocol.WebRTC
+            ? (consensus ? ConnectionProtocol.WebSocket : clientUsesDirectWebRtc ? ConnectionProtocol.WebRTC
                 : GetConnectionProtocol(_clientP2pSession ? _p2pHostPeer : _relayClientPeer, _client))
             : ConnectionProtocol.None;
 
@@ -301,6 +309,7 @@ namespace PurrNet.Transports
         public async Task<string> AuthorizeHostMigrationAsync(PlayerID nominatedPlayer,
             CancellationToken cancellationToken = default)
         {
+            if (consensus) throw new InvalidOperationException("Consensus rooms have no player host to transfer.");
             if (string.IsNullOrEmpty(_hostJoinInfo.secret))
                 throw new InvalidOperationException("Only the host of a relay room can authorize a handoff.");
 
@@ -324,6 +333,8 @@ namespace PurrNet.Transports
         /// </summary>
         public Task<MigrationJoinInfo> GetHostMigrationStateAsync()
         {
+            if (consensus) return Task.FromException<MigrationJoinInfo>(
+                new InvalidOperationException("Consensus rooms have no player host to transfer."));
             return PurrTransportUtils.GetMigrationState(_masterServer, relayRoomName, projectKey);
         }
 
@@ -340,6 +351,7 @@ namespace PurrNet.Transports
         public async Task<MigrationJoinInfo> ClaimHostMigrationAsync(PlayerID promotedPlayer, int? expectedGeneration = null,
             string authorization = null, CancellationToken cancellationToken = default)
         {
+            if (consensus) throw new InvalidOperationException("Consensus rooms have no player host to transfer.");
             var secret = string.IsNullOrEmpty(authorization) ? currentRoomSecret : authorization;
             if (string.IsNullOrEmpty(secret))
                 throw new InvalidOperationException("This PurrTransport never joined a relay room, so it cannot claim one.");
@@ -490,6 +502,7 @@ namespace PurrNet.Transports
         /// </summary>
         protected override async Task<PingResult> PingInternal(string address, ushort port, bool useAddress, float timeoutSeconds, CancellationToken token)
         {
+            if (consensus) return PingResult.Failed("The local consensus service does not support ping probes.");
             if (!string.IsNullOrEmpty(_roomName))
             {
                 var (checkedRoom, roomExists) = await WithDeadline(PurrTransportUtils.RoomExistsAsync(_masterServer, _roomName, projectKey), timeoutSeconds);
@@ -568,6 +581,7 @@ namespace PurrNet.Transports
                 var protocol = clientConnectionProtocol;
                 if (protocol == ConnectionProtocol.None)
                     return null;
+                if (consensus) return "Local PurrLay (WebSocket)";
                 if (clientUsesDirectWebRtc)
                     return "P2P (WebRTC)";
                 if (_clientP2pSession && _p2pHostPeer != null)
@@ -1307,6 +1321,11 @@ namespace PurrNet.Transports
         [StripInClientOnlyBuild]
         public async void Listen(ushort port)
         {
+            if (consensus)
+            {
+                PurrLogger.LogError("Consensus has no server. Create the room with NetworkManager.StartHost().");
+                return;
+            }
             try
             {
                 if (listenerState != ConnectionState.Disconnected)
@@ -1463,6 +1482,11 @@ namespace PurrNet.Transports
 
         public void Disconnect()
         {
+            if (consensus)
+            {
+                stopSimulation?.Invoke();
+                return;
+            }
             ClearWebRtcPeers(false);
             if (clientState != ConnectionState.Disconnected)
                 onDisconnected?.Invoke(default, DisconnectReason.ClientRequest, false);
@@ -1497,6 +1521,11 @@ namespace PurrNet.Transports
 
         public async void Connect(string ip, ushort port)
         {
+            if (consensus)
+            {
+                PurrLogger.LogError("Join a consensus room through NetworkManager.StartClient().");
+                return;
+            }
             try
             {
                 if (clientState != ConnectionState.Disconnected)
@@ -1663,6 +1692,11 @@ namespace PurrNet.Transports
 
         public void SendToServer(ByteData data, Channel method = Channel.ReliableOrdered)
         {
+            if (consensus)
+            {
+                PurrLogger.LogError("Consensus has no server. Send simulation commands or switch to Player Hosted.");
+                return;
+            }
             if (clientState != ConnectionState.Connected)
                 return;
 
@@ -1720,6 +1754,11 @@ namespace PurrNet.Transports
         /// <summary>Connect in pipe mode with optional WebRTC and WebSocket fallback for browsers.</summary>
         public async void ConnectAsPipe(string relayHost, int udpPort, int wsPort, string webRtcUrl)
         {
+            if (consensus)
+            {
+                PurrLogger.LogError("A consensus room cannot use pipe mode. Use NetworkManager.StartClient() to join.");
+                return;
+            }
             try
             {
                 if (_isPipeMode && clientState != ConnectionState.Disconnected)
@@ -1871,6 +1910,7 @@ namespace PurrNet.Transports
         /// </summary>
         public void DisconnectPipe()
         {
+            if (consensus) return;
             _isPipeMode = false;
             _pipeConnId = 0;
 
@@ -1895,6 +1935,7 @@ namespace PurrNet.Transports
 
         public void CloseConnection(Connection conn)
         {
+            if (consensus) return;
             if (_webRtcPeers.ContainsKey(conn.connectionId))
                 _rejectedWebRtcPeers.Add(conn.connectionId);
             RemoveHostWebRtcPeer(conn.connectionId);
