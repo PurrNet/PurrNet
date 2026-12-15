@@ -116,6 +116,8 @@ namespace PurrNet
         private bool CurrentConsensus(int serial) => _consensusSerial == serial && _consensusTransport != null &&
             _consensusTransport.clientState is ConnectionState.Connecting or ConnectionState.Connected;
 
+        // The adapter passes the active mask in the first byte and players
+        // returning on this tick in the second. Older adapters send only the first.
         private void AppliedConsensus(int serial, uint player, uint roster)
         {
             if (!CurrentConsensus(serial) || player == 0 || player > 2 || (roster & (1u << (int)(player - 1))) == 0) return;
@@ -129,11 +131,19 @@ namespace PurrNet
             for (uint slot = 0; slot < 2 && CurrentConsensus(serial); slot++)
             {
                 var id = new PlayerID(slot + 1, false);
-                if ((roster & (1u << (int)slot)) != 0)
+                var bit = 1u << (int)slot;
+                if ((roster & bit) != 0)
                 {
+                    bool returning = (roster & (bit << 8)) != 0;
+                    // A leave and rejoin may be closed in the same tick.
+                    if (returning && _consensusPlayers.Remove(id))
+                    {
+                        OnPlayerLeft(id, false);
+                        if (!CurrentConsensus(serial)) return;
+                    }
                     if (_consensusPlayers.Contains(id)) continue;
                     _consensusPlayers.Add(id);
-                    onPlayerJoined?.Invoke(id, false, false);
+                    onPlayerJoined?.Invoke(id, returning, false);
                 }
                 else if (_consensusPlayers.Remove(id)) OnPlayerLeft(id, false);
             }
