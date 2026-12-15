@@ -117,8 +117,14 @@ namespace PurrNet.Nakama
             }
         }
 
+#if NAKAMA
         public event OnConnected onConnected;
         public event OnDisconnected onDisconnected;
+#else
+        // The optional SDK is absent. This transport cannot open a connection.
+        public event OnConnected onConnected { add { } remove { } }
+        public event OnDisconnected onDisconnected { add { } remove { } }
+#endif
         public event OnDataReceived onDataReceived;
         public event OnDataSent onDataSent;
         public event OnConnectionState onConnectionState;
