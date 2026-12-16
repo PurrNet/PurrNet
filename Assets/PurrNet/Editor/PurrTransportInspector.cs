@@ -145,11 +145,18 @@ namespace PurrNet.Editor
             if (_hostingMode.intValue != 0)
             {
                 EditorGUILayout.PropertyField(_roomName);
-                EditorGUILayout.PropertyField(serializedObject.FindProperty("_consensusUrl"), new GUIContent("Local PurrLay URL"));
+                var endpoint = serializedObject.FindProperty("_consensusUrl");
+                EditorGUILayout.PropertyField(endpoint, new GUIContent("PurrLay URL", PurrTransport.ConsensusEndpoint));
+                if (!PurrTransport.ConsensusAddress(endpoint.stringValue, out _, out bool routed))
+                    EditorGUILayout.HelpBox(PurrTransport.ConsensusEndpoint, MessageType.Error);
+                else if (routed)
+                {
+                    EditorGUILayout.PropertyField(_region, new GUIContent("Region", "Required when creating a room. Ignored when joining."));
+                    PurrTransportProjectSetup.Draw(transport);
+                }
                 EditorGUILayout.HelpBox("StartHost starts the clock with the creator as a client. " +
                     "StartClient joins or rejoins the running room. Put any wait for players in game logic. " +
-                    "Set the room size and duration on the local simulation relay. This trial uses " +
-                    "http://127.0.0.1:<port>/ and does not run server RPCs or direct connections.", MessageType.Info);
+                    "Consensus does not run server RPCs or direct connections.", MessageType.Info);
                 serializedObject.ApplyModifiedProperties();
                 return;
             }

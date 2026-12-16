@@ -71,7 +71,82 @@ namespace PurrNet.Transports
         private enum HostingMode { PlayerHosted, Consensus }
         [SerializeField, HideInInspector] private HostingMode _hostingMode;
         [SerializeField, HideInInspector] private string _consensusUrl = "http://127.0.0.1:8080/";
-        internal string consensusUrl => _consensusUrl;
+        internal const string ConsensusSetup = "Hosted consensus requires a project. Link one in Tools/PurrNet/PurrServices " +
+            "or set PurrTransport.projectKey to its public key (pk_pub_) before StartHost or StartClient.";
+        internal const string ConsensusEndpoint = "Set PurrLay URL to the HTTPS balancer origin or http://127.0.0.1:<port>/ for local play.";
+
+        internal static bool ConsensusAddress(string value, out Uri url, out bool routed)
+        {
+            routed = false;
+            if (!Uri.TryCreate(value, UriKind.Absolute, out url) || url.Port <= 0 ||
+                url.UserInfo.Length != 0 || url.Fragment.Length != 0 || url.Query.Length != 0 ||
+                !url.IsWellFormedOriginalString()) return false;
+            if (url.Scheme == "https")
+            {
+                routed = true;
+                return url.AbsolutePath == "/";
+            }
+            if (url.Scheme != "http" || url.Host != "127.0.0.1") return false;
+#if UNITY_EDITOR
+            // Only the isolated batch fixture has a cleartext admission handler.
+            if (Application.isBatchMode && url.AbsolutePath == "/consensus/")
+            {
+                routed = true;
+                return true;
+            }
+#endif
+            return url.AbsolutePath == "/";
+        }
+
+        internal static bool PublicProject(string key)
+        {
+            if (key == null || key.Length != 71 || !key.StartsWith("pk_pub_", StringComparison.Ordinal)) return false;
+            for (int i = 7; i < key.Length; ++i)
+                if (!(key[i] >= '0' && key[i] <= '9' || key[i] >= 'a' && key[i] <= 'f')) return false;
+            return true;
+        }
+
+        internal bool ConsensusRoute(bool create, out int port, out (Uri balancer, string project, string region) route)
+        {
+            port = 0;
+            route = default;
+            if (!ConsensusAddress(_consensusUrl, out var url, out bool routed))
+            {
+                PurrLogger.LogError(ConsensusEndpoint);
+                return false;
+            }
+            port = url.Port;
+            if (!routed) return true;
+
+            var key = projectKey?.Trim();
+            if (!PublicProject(key))
+            {
+                PurrLogger.LogError(ConsensusSetup);
+                return false;
+            }
+#if UNITY_EDITOR
+            if (url.Scheme == "http" && key != Environment.GetEnvironmentVariable("PURR_CONSENSUS_TEST_PROJECT"))
+            {
+                PurrLogger.LogError(ConsensusEndpoint);
+                return false;
+            }
+#endif
+            var selected = create ? _region?.Trim() : null;
+            if (create && !ValidConsensusRegion(selected))
+            {
+                PurrLogger.LogError("Set Region on PurrTransport to a region offering hosted consensus before StartHost.");
+                return false;
+            }
+            route = (url, key, selected);
+            return true;
+        }
+
+        static bool ValidConsensusRegion(string value)
+        {
+            if (string.IsNullOrEmpty(value) || value.Length > 128) return false;
+            foreach (char c in value) if (c < ' ' || c > '~') return false;
+            return true;
+        }
         internal bool consensus => _hostingMode == HostingMode.Consensus;
         internal Action stopSimulation;
         internal void SimulationState(ConnectionState state) => clientState = state;
@@ -127,7 +202,8 @@ namespace PurrNet.Transports
         /// PurrServices (Tools → PurrNet → PurrServices), the same project-wide setting every other
         /// PurrNet service uses: the Player Builds profile, or the Unity Editor override while it is
         /// enabled in the editor. Setting this property overrides it for this transport at runtime.
-        /// Empty means the anonymous development relay, which must not be used in production.
+        /// Hosted consensus requires a public project key. Only Player Hosted can use the anonymous
+        /// development relay. Direct loopback consensus never reads a project key.
         /// </summary>
         public string projectKey
         {
@@ -502,7 +578,7 @@ namespace PurrNet.Transports
         /// </summary>
         protected override async Task<PingResult> PingInternal(string address, ushort port, bool useAddress, float timeoutSeconds, CancellationToken token)
         {
-            if (consensus) return PingResult.Failed("The local consensus service does not support ping probes.");
+            if (consensus) return PingResult.Failed("The consensus service does not support ping probes.");
             if (!string.IsNullOrEmpty(_roomName))
             {
                 var (checkedRoom, roomExists) = await WithDeadline(PurrTransportUtils.RoomExistsAsync(_masterServer, _roomName, projectKey), timeoutSeconds);
@@ -581,7 +657,7 @@ namespace PurrNet.Transports
                 var protocol = clientConnectionProtocol;
                 if (protocol == ConnectionProtocol.None)
                     return null;
-                if (consensus) return "Local PurrLay (WebSocket)";
+                if (consensus) return "Consensus via PurrLay (WebSocket)";
                 if (clientUsesDirectWebRtc)
                     return "P2P (WebRTC)";
                 if (_clientP2pSession && _p2pHostPeer != null)

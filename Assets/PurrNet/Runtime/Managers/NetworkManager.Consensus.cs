@@ -16,6 +16,7 @@ namespace PurrNet
         private bool _createsRoom;
         private string _consensusRoom;
         private int _consensusPort;
+        private (Uri balancer, string project, string region) _consensusRoute;
         private PlayerID? _consensusPlayer;
         private List<PlayerID> _consensusPlayers;
 
@@ -31,6 +32,21 @@ namespace PurrNet
         [Preserve]
         private bool BindConsensusV3(out Func<(int serial, bool create, string room, int port)> request,
             out Action<int, uint, uint> applied, out Action<int, DisconnectReason> close)
+            => BindConsensusClient(false, out request, out applied, out close);
+
+        [Preserve]
+        private bool BindConsensusRouted(out Func<(int serial, bool create, string room, int port)> request,
+            out Action<int, uint, uint> applied, out Action<int, DisconnectReason> close,
+            out Func<(Uri balancer, string project, string region)> route)
+        {
+            route = null;
+            if (!BindConsensusClient(true, out request, out applied, out close)) return false;
+            route = () => _consensusRoute;
+            return true;
+        }
+
+        private bool BindConsensusClient(bool supportsRouting, out Func<(int serial, bool create, string room, int port)> request,
+            out Action<int, uint, uint> applied, out Action<int, DisconnectReason> close)
         {
             request = null;
             applied = null;
@@ -38,7 +54,8 @@ namespace PurrNet
             if (!ConsensusSelected) return false;
             request = () =>
             {
-                if (_consensusTransport == null) return default;
+                // A loopback-only adapter must never interpret a balancer port as a direct socket.
+                if (_consensusTransport == null || (!supportsRouting && _consensusRoute.balancer != null)) return default;
                 _claimed = true;
                 return (_consensusSerial, _createsRoom, _consensusRoom, _consensusPort);
             };
@@ -71,16 +88,10 @@ namespace PurrNet
             }
             if (authenticator != null)
             {
-                PurrLogger.LogError("The local consensus relay cannot run a server authenticator. Use Player Hosted for this game.");
+                PurrLogger.LogError("The consensus relay cannot run a server authenticator. Use Player Hosted for this game.");
                 return;
             }
-            if (!Uri.TryCreate(relay.consensusUrl, UriKind.Absolute, out var url) ||
-                url.Scheme != "http" || url.Host != "127.0.0.1" || url.Port <= 0 ||
-                url.PathAndQuery != "/" || url.Fragment.Length != 0 || url.UserInfo.Length != 0)
-            {
-                PurrLogger.LogError("Set the Local PurrLay URL on PurrTransport to http://127.0.0.1:<port>/ for the local consensus trial.");
-                return;
-            }
+            if (!relay.ConsensusRoute(create, out int port, out var route)) return;
             string room = relay.roomName;
             if (create && string.IsNullOrEmpty(room)) room = relay.roomName = Guid.NewGuid().ToString("N");
             if (string.IsNullOrEmpty(room) || room.Length > 64 || !ValidRoomName(room))
@@ -91,7 +102,8 @@ namespace PurrNet
 
             _createsRoom = create;
             _consensusRoom = room;
-            _consensusPort = url.Port;
+            _consensusPort = port;
+            _consensusRoute = route;
             if (unchecked(++_consensusSerial) == 0) ++_consensusSerial;
             _consensusPlayers = new List<PlayerID>(8);
             _consensusTransport = relay;
@@ -108,8 +120,11 @@ namespace PurrNet
         {
             yield return new UnityEngine.WaitForSecondsRealtime(5f);
             if (_claimed || !CurrentConsensus(serial)) yield break;
+            bool routed = _consensusRoute.balancer != null;
             EndConsensus(serial, DisconnectReason.ConnectionFailed);
-            PurrLogger.LogError("No simulation started. Use a scene with an active PurrRunner and a version of PurrNet Simulation that supports Consensus.");
+            PurrLogger.LogError(routed
+                ? "No simulation started. Enable PurrRunner and update PurrNet Simulation to a version with hosted consensus support."
+                : "No simulation started. Use a scene with an active PurrRunner and a version of PurrNet Simulation that supports Consensus.");
         }
 
         static bool ValidRoomName(string room)
@@ -178,6 +193,7 @@ namespace PurrNet
                 _consensusPlayer = null;
                 relay.stopSimulation = null;
                 _consensusTransport = null;
+                _consensusRoute = default;
                 try { relay.SimulationState(ConnectionState.Disconnected); }
                 finally
                 {

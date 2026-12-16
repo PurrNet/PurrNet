@@ -50,11 +50,27 @@ namespace PurrNet.Editor
             }
         }
 
-        public static void Draw()
+        public static void Draw(PurrTransport consensus = null)
         {
             var editorProfile = PurrServicesProjectLink.isEditorProfile;
 
-            if (PurrServicesProjectLink.isLinked)
+            if (consensus != null)
+            {
+                var project = consensus.projectKey?.Trim();
+                if (PurrTransport.PublicProject(project))
+                {
+                    var source = project == PurrServicesProjectLink.projectKey
+                        ? (PurrServicesProjectLink.projectName ?? PurrServicesProjectLink.projectId ?? "Linked project") +
+                            (editorProfile ? " (Editor)" : " (Editor & builds)")
+                        : "Runtime override";
+                    ProjectRow(new GUIContent("Project", "Hosted consensus rooms belong to this project."), source);
+                    if (editorProfile && !PurrServicesProjectLink.isBuildLinked)
+                        EditorGUILayout.HelpBox("Player builds need their own project link or a public key at runtime.", MessageType.Warning);
+                    return;
+                }
+                EditorGUILayout.HelpBox(PurrTransport.ConsensusSetup, MessageType.Warning);
+            }
+            else if (PurrServicesProjectLink.isLinked)
             {
                 var name = PurrServicesProjectLink.projectName ?? PurrServicesProjectLink.projectId;
                 var where = editorProfile ? "Editor" : "Editor & builds";
@@ -71,7 +87,7 @@ namespace PurrNet.Editor
                 return;
             }
 
-            if (editorProfile && PurrServicesProjectLink.isBuildLinked)
+            else if (editorProfile && PurrServicesProjectLink.isBuildLinked)
             {
                 var buildName = PurrServicesProjectLink.buildProjectName ?? PurrServicesProjectLink.buildProjectId;
                 ProjectRow(new GUIContent("Project",
@@ -81,7 +97,7 @@ namespace PurrNet.Editor
                 return;
             }
 
-            EditorGUILayout.HelpBox(relayFree
+            else EditorGUILayout.HelpBox(relayFree
                     ? "Limited mode: test relay only, not for production. Link a free project to ship (unlimited players, fair use)."
                     : "Limited mode: test relay only, not for production. Link a free PurrNet project before you ship.",
                 MessageType.Warning);
