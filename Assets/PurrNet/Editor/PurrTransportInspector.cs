@@ -73,7 +73,7 @@ namespace PurrNet.Editor
                 {
                     EditorGUILayout.LabelField(label, pending ? "Checking…" : policy.enabled switch
                     {
-                        true => "On (pending)", false => "Off", null => "Unknown"
+                        true => "On", false => "Off", null => "Unknown"
                     });
                     using (new EditorGUI.DisabledScope(pending))
                         if (GUILayout.Button("Refresh", GUILayout.ExpandWidth(false))) _request = Fetch(project, inspector);
