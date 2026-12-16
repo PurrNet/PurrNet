@@ -1,4 +1,8 @@
 using System;
+#if PURRNET_SIMULATION
+using System.Reflection;
+using System.Threading.Tasks;
+#endif
 using PurrNet.Transports;
 using UnityEditor;
 using UnityEngine;
@@ -33,6 +37,67 @@ namespace PurrNet.Editor
         private SerializedProperty _webRtcStunServer;
         private bool _showDirectConnectionSettings;
         private SerializedProperty _networkSimulation;
+
+#if PURRNET_SIMULATION
+        // Simulation references PurrNet. Resolve its optional Editor-only reader
+        // once here so older packages and installations without it still work.
+        private delegate Task<(bool? enabled, string url, string message)> ReadReplay(string project);
+        private static readonly ReadReplay _readReplay = Type
+            .GetType("PurrNet.Simulation.Unity.PurrConsensusRegistration, PurrNet.Simulation.Runtime")
+            ?.GetMethod("ReadReplay", BindingFlags.Static | BindingFlags.NonPublic)
+            ?.CreateDelegate(typeof(ReadReplay)) as ReadReplay;
+
+        private sealed class ReplaySetting
+        {
+            private string _project;
+            private Task<(bool? enabled, string url, string message)> _request;
+
+            private static async Task<(bool? enabled, string url, string message)> Fetch(string project, PurrTransportInspector inspector)
+            {
+                try { return await _readReplay(project); }
+                catch (Exception) { return (null, null, "Could not read the replay setting. Refresh to try again."); }
+                finally { if (inspector) inspector.Repaint(); }
+            }
+
+            internal void Draw(string label, string project, PurrTransportInspector inspector)
+            {
+                if (project != _project)
+                {
+                    _project = project;
+                    _request = PurrTransport.PublicProject(project) ? Fetch(project, inspector) : null;
+                }
+                if (_request == null) return;
+                var pending = !_request.IsCompleted;
+                var policy = pending ? default : _request.Result;
+                using (new EditorGUILayout.HorizontalScope())
+                {
+                    EditorGUILayout.LabelField(label, pending ? "Checking…" : policy.enabled switch
+                    {
+                        true => "On (pending)", false => "Off", null => "Unknown"
+                    });
+                    using (new EditorGUI.DisabledScope(pending))
+                        if (GUILayout.Button("Refresh", GUILayout.ExpandWidth(false))) _request = Fetch(project, inspector);
+                }
+                if (pending) return;
+                EditorGUILayout.HelpBox(policy.message, policy.enabled.HasValue ? MessageType.Info : MessageType.Warning);
+                if (policy.url != null && GUILayout.Button(policy.enabled == true ? "Manage replay or opt out" : "Manage replay"))
+                    Application.OpenURL(policy.url);
+            }
+        }
+
+        private readonly ReplaySetting _editorReplay = new();
+        private readonly ReplaySetting _buildReplay = new();
+
+        private void DrawReplay(PurrTransport transport)
+        {
+            if (_readReplay == null || Application.isBatchMode || EditorApplication.isPlayingOrWillChangePlaymode) return;
+            var editor = transport.projectKey?.Trim();
+            var build = PurrServicesProjectLink.buildProjectKey;
+            var separate = editor != build && PurrTransport.PublicProject(build);
+            _editorReplay.Draw(separate ? "Editor replay" : "Independent replay", editor, this);
+            _buildReplay.Draw("Player build replay", separate ? build : null, this);
+        }
+#endif
 
         private bool _lookingForBestRegion;
         string[] _regions = Array.Empty<string>();
@@ -153,6 +218,7 @@ namespace PurrNet.Editor
                 {
                     EditorGUILayout.PropertyField(_region, new GUIContent("Region", "Required when creating a room. Ignored when joining."));
                     PurrTransportProjectSetup.Draw(transport);
+                    DrawReplay(transport);
                 }
                 EditorGUILayout.HelpBox("StartHost starts the clock with the creator as a client. " +
                     "StartClient joins or rejoins the running room. Put any wait for players in game logic. " +

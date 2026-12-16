@@ -68,8 +68,26 @@ namespace PurrNet.Transports
         static string SignInValue(string value) =>
             string.IsNullOrWhiteSpace(value) ? null : value.Length > 64 ? value.Substring(0, 64) : value;
 
-        private enum HostingMode { PlayerHosted, Consensus }
+        private enum HostingMode { PlayerHosted = 0, Consensus = 1 }
+#if PURRNET_SIMULATION
+        private const HostingMode NewHostingMode = HostingMode.Consensus;
+#else
+        private const HostingMode NewHostingMode = HostingMode.PlayerHosted;
+#endif
+        // Leave the serialized default at zero. Old scenes and prefabs with no
+        // _hostingMode must deserialize as Player Hosted, even with Simulation.
         [SerializeField, HideInInspector] private HostingMode _hostingMode;
+        [NonSerialized] private bool _hasHostingMode;
+
+        // Runtime AddComponent skips Reset. Commit the new-component default
+        // when enabled or first serialized (including an inactive GameObject).
+        private void InitializeHostingMode()
+        {
+            if (_hasHostingMode) return;
+            _hostingMode = NewHostingMode;
+            _hasHostingMode = true;
+        }
+
         [SerializeField, HideInInspector] private string _consensusUrl = "http://127.0.0.1:8080/";
         internal const string ConsensusSetup = "Hosted consensus requires a project. Link one in Tools/PurrNet/PurrServices " +
             "or set PurrTransport.projectKey to its public key (pk_pub_) before StartHost or StartClient.";
@@ -147,7 +165,7 @@ namespace PurrNet.Transports
             foreach (char c in value) if (c < ' ' || c > '~') return false;
             return true;
         }
-        internal bool consensus => _hostingMode == HostingMode.Consensus;
+        internal bool consensus => (_hasHostingMode ? _hostingMode : NewHostingMode) == HostingMode.Consensus;
         internal Action stopSimulation;
         internal void SimulationState(ConnectionState state) => clientState = state;
 
@@ -700,6 +718,8 @@ namespace PurrNet.Transports
 
         private void Reset()
         {
+            _hostingMode = NewHostingMode;
+            _hasHostingMode = true;
             _roomName = Guid.NewGuid().ToString().Replace("-", "");
         }
 
@@ -851,6 +871,7 @@ namespace PurrNet.Transports
 
         private void OnEnable()
         {
+            InitializeHostingMode();
             _serverListener = new EventBasedNetListener();
             _clientListener = new EventBasedNetListener();
 
