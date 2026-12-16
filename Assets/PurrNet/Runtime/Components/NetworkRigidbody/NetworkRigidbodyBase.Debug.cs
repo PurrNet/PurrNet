@@ -7,7 +7,9 @@ namespace PurrNet
     {
         [Header("Debug")]
         [SerializeField] private bool _debugGizmos;
+#if UNITY_EDITOR
         [SerializeField] private float _debugTextOffset = 2f;
+#endif
 
         private double3 _prePredictionTarget;
 
