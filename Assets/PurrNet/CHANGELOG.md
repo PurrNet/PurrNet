@@ -1,3 +1,10 @@
+# [1.27.0-beta.3](https://github.com/PurrNet/PurrNet/compare/v1.27.0-beta.2...v1.27.0-beta.3) (2026-12-16)
+
+
+### Bug Fixes
+
+* stop retrying occupied relay rooms ([71e1499](https://github.com/PurrNet/PurrNet/commit/71e14990b417c327c17045cf195e5ec27927d2e2))
+
 # [1.27.0-beta.2](https://github.com/PurrNet/PurrNet/compare/v1.27.0-beta.1...v1.27.0-beta.2) (2026-12-14)
 
 
