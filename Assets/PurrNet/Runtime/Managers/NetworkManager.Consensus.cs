@@ -24,6 +24,13 @@ namespace PurrNet
         [Preserve]
         private bool BindConsensus(out Func<(int serial, bool create, string room, int port)> request,
             out Action<int, uint, uint> applied, out Action<int, DisconnectReason> close)
+            => BindConsensusV3(out request, out applied, out close);
+
+        // Version 3 supports all eight bits of the roster and reconnect masks.
+        // Keep the original entry point for older Simulation adapters.
+        [Preserve]
+        private bool BindConsensusV3(out Func<(int serial, bool create, string room, int port)> request,
+            out Action<int, uint, uint> applied, out Action<int, DisconnectReason> close)
         {
             request = null;
             applied = null;
@@ -86,7 +93,7 @@ namespace PurrNet
             _consensusRoom = room;
             _consensusPort = url.Port;
             if (unchecked(++_consensusSerial) == 0) ++_consensusSerial;
-            _consensusPlayers = new List<PlayerID>(2);
+            _consensusPlayers = new List<PlayerID>(8);
             _consensusTransport = relay;
             _claimed = false;
             relay.stopSimulation = StopClient;
@@ -120,7 +127,7 @@ namespace PurrNet
         // returning on this tick in the second. Older adapters send only the first.
         private void AppliedConsensus(int serial, uint player, uint roster)
         {
-            if (!CurrentConsensus(serial) || player == 0 || player > 2 || (roster & (1u << (int)(player - 1))) == 0) return;
+            if (!CurrentConsensus(serial) || player == 0 || player > 8 || (roster & (1u << (int)(player - 1))) == 0) return;
             if (!_consensusPlayer.HasValue)
             {
                 _consensusPlayer = new PlayerID(player, false);
@@ -128,7 +135,7 @@ namespace PurrNet
                 if (!CurrentConsensus(serial)) return;
                 OnLocalPlayerReceivedID(_consensusPlayer.Value);
             }
-            for (uint slot = 0; slot < 2 && CurrentConsensus(serial); slot++)
+            for (uint slot = 0; slot < 8 && CurrentConsensus(serial); slot++)
             {
                 var id = new PlayerID(slot + 1, false);
                 var bit = 1u << (int)slot;

@@ -148,7 +148,7 @@ namespace PurrNet.Editor
                 EditorGUILayout.PropertyField(serializedObject.FindProperty("_consensusUrl"), new GUIContent("Local PurrLay URL"));
                 EditorGUILayout.HelpBox("StartHost starts the clock with the creator as a client. " +
                     "StartClient joins or rejoins the running room. Put any wait for players in game logic. " +
-                    "This two-player trial requires the local simulation relay at " +
+                    "Set the room size and duration on the local simulation relay. This trial uses " +
                     "http://127.0.0.1:<port>/ and does not run server RPCs or direct connections.", MessageType.Info);
                 serializedObject.ApplyModifiedProperties();
                 return;
