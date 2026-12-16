@@ -10,6 +10,50 @@ using Object = UnityEngine.Object;
 
 namespace PurrNet.Relay.Tests
 {
+    public class AllocationResponseTests
+    {
+        static Exception Failure(long status, string body)
+        {
+            var parse = typeof(PurrTransportUtils).GetMethod("AllocationFailure",
+                BindingFlags.NonPublic | BindingFlags.Static);
+            Assert.NotNull(parse);
+            return (Exception)parse.Invoke(null, new object[] { status, body });
+        }
+
+        [TestCase("room_in_use")]
+        [TestCase("room_already_registered")]
+        public void ConfirmedConflictStopsAfterOneAttempt(string code)
+        {
+            var error = Failure(409, "{\"error\":\"Room already exists\",\"code\":\"" + code + "\"}");
+            Assert.AreEqual(code, ((RelayRefusedException)error).code);
+            var attempts = 0;
+            var result = PurrTransportUtils.Retry<bool>(10, () =>
+            {
+                ++attempts;
+                throw error;
+            });
+            Assert.IsTrue(result.IsFaulted);
+            Assert.AreSame(error, result.Exception.GetBaseException());
+            Assert.AreEqual(1, attempts);
+        }
+
+        [TestCase(502, "{\"error\":\"Room already exists\"}")]
+        [TestCase(502, "{\"error\":\"Room already exists\",\"code\":\"room_in_use\"}")]
+        [TestCase(409, "{\"error\":\"Retry\",\"code\":\"relay_instance_changed\"}")]
+        [TestCase(409, "Room already exists")]
+        public void LegacyAndTransientErrorsStayRetryable(long status, string body)
+        {
+            Assert.IsNotInstanceOf<RelayRefusedException>(Failure(status, body));
+        }
+
+        [Test]
+        public void ExistingUsageRefusalsStillStopRetries()
+        {
+            var error = Failure(403, "{\"error\":\"Cap reached\",\"code\":\"players_exceeded\"}");
+            Assert.AreEqual("players_exceeded", ((RelayRefusedException)error).code);
+        }
+    }
+
     public class PurrTransportRelayTests
     {
         sealed class Endpoint

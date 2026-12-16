@@ -215,7 +215,7 @@ namespace PurrNet.Transports
         }
 #endif
 
-        private static Exception BalancerFailure(string what, string text)
+        private static Exception BalancerFailure(string what, string text, bool allocationConflict = false)
         {
             if (!string.IsNullOrEmpty(text) && text.TrimStart().StartsWith("{"))
             {
@@ -224,6 +224,8 @@ namespace PurrNet.Transports
                     var body = JsonUtility.FromJson<BalancerErrorBody>(text);
                     if (body != null && !string.IsNullOrEmpty(body.error))
                     {
+                        if (allocationConflict && (body.code == "room_in_use" || body.code == "room_already_registered"))
+                            return new RelayRefusedException(body.code, $"{what}: {body.error}", null);
                         if (body.code == "players_exceeded" || body.code == "traffic_exceeded")
                             return new RelayRefusedException(body.code, $"{what}: {body.error}", body.usage);
                         return new Exception($"{what}: {body.error}");
@@ -396,6 +398,11 @@ namespace PurrNet.Transports
 #endif
         }
 
+        // Only a typed allocation refusal ends retries. An older balancer's
+        // response, a transport error or an unrelated 409 stays retryable.
+        internal static Exception AllocationFailure(long status, string text) =>
+            BalancerFailure("Failed to allocate room", text, status == 409);
+
         internal static async Task<HostJoinInfo> Alloc(string server, string region, string roomName, CancellationTokenSource cts, string projectKey = null)
         {
             return await Retry<HostJoinInfo>(10, () => ActualAlloc(server, region, roomName, projectKey), cts);
@@ -409,6 +416,7 @@ namespace PurrNet.Transports
             var url = $"{server}allocate_ws";
 
             var request = UnityWebRequest.Get(url);
+            request.SetRequestHeader("Accept", "application/json, application/vnd.purrnet.room-conflict+json");
             request.useHttpContinue = false;
             request.SetRequestHeader("Cache-Control", "no-cache");
             request.SetRequestHeader("region", region);
@@ -417,7 +425,7 @@ namespace PurrNet.Transports
             var response = await request.SendWebRequest();
 
             if (response.webRequest.result != UnityWebRequest.Result.Success)
-                throw BalancerFailure("Failed to allocate room", FailureText(response.webRequest));
+                throw AllocationFailure(response.webRequest.responseCode, FailureText(response.webRequest));
 
             var text = response.webRequest.downloadHandler.text;
             var res = JsonUtility.FromJson<HostJoinInfo>(text);
