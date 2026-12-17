@@ -105,7 +105,7 @@ namespace PurrNet.Transports
                 return url.AbsolutePath == "/";
             }
             if (url.Scheme != "http" || url.Host != "127.0.0.1") return false;
-#if UNITY_EDITOR
+#if UNITY_EDITOR || PURR_CONSENSUS_PLAYER_TRIAL
             // Only the isolated batch fixture has a cleartext admission handler.
             if (Application.isBatchMode && url.AbsolutePath == "/consensus/")
             {
@@ -142,7 +142,7 @@ namespace PurrNet.Transports
                 PurrLogger.LogError(ConsensusSetup);
                 return false;
             }
-#if UNITY_EDITOR
+#if UNITY_EDITOR || PURR_CONSENSUS_PLAYER_TRIAL
             if (url.Scheme == "http" && key != Environment.GetEnvironmentVariable("PURR_CONSENSUS_TEST_PROJECT"))
             {
                 PurrLogger.LogError(ConsensusEndpoint);
@@ -167,7 +167,22 @@ namespace PurrNet.Transports
         }
         internal bool consensus => (_hasHostingMode ? _hostingMode : NewHostingMode) == HostingMode.Consensus;
         internal Action stopSimulation;
-        internal void SimulationState(ConnectionState state) => clientState = state;
+        // Existing adapters always used WebSocket. Newer ones report the
+        // negotiated connection before raising the connected event.
+        private ConnectionProtocol _consensusProtocol = ConnectionProtocol.WebSocket;
+
+        internal void SimulationState(ConnectionState state)
+        {
+            if (state == ConnectionState.Connecting) _consensusProtocol = ConnectionProtocol.WebSocket;
+            clientState = state;
+        }
+
+        [UnityEngine.Scripting.Preserve]
+        private void ReportConsensusProtocol(int protocol)
+        {
+            if (consensus && _clientState == ConnectionState.Connecting && protocol is >= 1 and <= 3)
+                _consensusProtocol = (ConnectionProtocol)protocol;
+        }
 
         [Header("Remote Settings")]
         [SerializeField, HideInInspector] private string _masterServer = "https://purrtransport.purrservers.com/";
@@ -296,7 +311,7 @@ namespace PurrNet.Transports
 
         /// <summary>Client protocol, or None unless connected.</summary>
         public ConnectionProtocol clientConnectionProtocol => _clientState == ConnectionState.Connected
-            ? (consensus ? ConnectionProtocol.WebSocket : clientUsesDirectWebRtc ? ConnectionProtocol.WebRTC
+            ? (consensus ? _consensusProtocol : clientUsesDirectWebRtc ? ConnectionProtocol.WebRTC
                 : GetConnectionProtocol(_clientP2pSession ? _p2pHostPeer : _relayClientPeer, _client))
             : ConnectionProtocol.None;
 
@@ -692,7 +707,7 @@ namespace PurrNet.Transports
                 var protocol = clientConnectionProtocol;
                 if (protocol == ConnectionProtocol.None)
                     return null;
-                if (consensus) return "Consensus via PurrLay (WebSocket)";
+                if (consensus) return $"Consensus via PurrLay ({_consensusProtocol})";
                 if (clientUsesDirectWebRtc)
                     return "P2P (WebRTC)";
                 if (_clientP2pSession && _p2pHostPeer != null)
@@ -978,7 +993,7 @@ namespace PurrNet.Transports
         public bool hostUsesWebRtc => _server?.isWebRtc == true;
 
         /// <summary>Whether the local client's connection to the relay uses WebRTC.</summary>
-        public bool clientUsesWebRtc => _client?.isWebRtc == true;
+        public bool clientUsesWebRtc => consensus ? clientConnectionProtocol == ConnectionProtocol.WebRTC : _client?.isWebRtc == true;
         private HostJoinInfo _hostJoinInfo;
         private string _hostJoinKey;
         private int _listenAttempts;

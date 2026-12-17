@@ -1,3 +1,10 @@
+# [1.27.0-beta.9](https://github.com/PurrNet/PurrNet/compare/v1.27.0-beta.8...v1.27.0-beta.9) (2026-12-17)
+
+
+### Features
+
+* report the active UDP, WebRTC or WebSocket link for PurrLay consensus ([c2653e4](https://github.com/PurrNet/PurrNet/commit/c2653e4da6fbf8f5c448382c086658503d9d32e9))
+
 # [1.27.0-beta.8](https://github.com/PurrNet/PurrNet/compare/v1.27.0-beta.7...v1.27.0-beta.8) (2026-12-17)
 
 
