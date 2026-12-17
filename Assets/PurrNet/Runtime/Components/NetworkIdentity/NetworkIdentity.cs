@@ -584,6 +584,9 @@ namespace PurrNet
                 {
                     players.onPlayerJoined += events.OnPlayerConnected;
                     players.onPlayerLeft += events.OnPlayerDisconnected;
+                    if (asServer)
+                        _serverPlayersSource = players;
+                    else _clientPlayersSource = players;
                 }
 
                 if (networkManager.TryGetModule<ScenePlayersModule>(asServer, out var scenePlayers))
@@ -594,10 +597,20 @@ namespace PurrNet
                         _serverSceneEvents = sceneEvents;
                         scenePlayers.onPlayerLoadedScene += OnServerJoinedScene;
                         scenePlayers.onPlayerUnloadedScene += OnServerLeftScene;
+                        if (asServer)
+                            _serverScenePlayersSource = scenePlayers;
+                        else _clientScenePlayersSource = scenePlayers;
                     }
                 }
             }
         }
+
+        // What this identity subscribed to. A promotion moves the client modules to the server, so looking them up
+        // again on despawn would miss them and leave the subscriptions behind.
+        private PlayersManager _serverPlayersSource;
+        private PlayersManager _clientPlayersSource;
+        private ScenePlayersModule _serverScenePlayersSource;
+        private ScenePlayersModule _clientScenePlayersSource;
 
         private int _tickRegisteredServer;
         private int _tickRegisteredClient;
@@ -631,21 +644,22 @@ namespace PurrNet
                 UnregisterTickEvent(asServer);
             }
 
-            if (!networkManager.TryGetModule<PlayersManager>(asServer, out var players)) return;
-
+            ref var players = ref asServer ? ref _serverPlayersSource : ref _clientPlayersSource;
             // ReSharper disable once SuspiciousTypeConversion.Global
-            if (this is IPlayerEvents events)
+            if (players != null && this is IPlayerEvents events)
             {
                 players.onPlayerJoined -= events.OnPlayerConnected;
                 players.onPlayerLeft -= events.OnPlayerDisconnected;
             }
+            players = null;
 
-            if (!networkManager.TryGetModule<ScenePlayersModule>(asServer, out var scenePlayers)) return;
-
-            if (_serverSceneEvents == null) return;
-
-            scenePlayers.onPlayerLoadedScene -= OnServerJoinedScene;
-            scenePlayers.onPlayerUnloadedScene -= OnServerLeftScene;
+            ref var scenePlayers = ref asServer ? ref _serverScenePlayersSource : ref _clientScenePlayersSource;
+            if (scenePlayers != null)
+            {
+                scenePlayers.onPlayerLoadedScene -= OnServerJoinedScene;
+                scenePlayers.onPlayerUnloadedScene -= OnServerLeftScene;
+            }
+            scenePlayers = null;
         }
 
         private void UnregisterTickEvent(bool asServer)
@@ -1052,6 +1066,10 @@ namespace PurrNet
             _serverSceneEvents = null;
             _serverTickManager = null;
             _clientTickManager = null;
+            _serverPlayersSource = null;
+            _clientPlayersSource = null;
+            _serverScenePlayersSource = null;
+            _clientScenePlayersSource = null;
             _ticker = null;
             isInPool = true;
             _wasEarlySpawned = false;
