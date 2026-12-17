@@ -328,6 +328,22 @@ namespace PurrNet.Transports
         }
 
         /// <summary>
+        /// Fetches the room's current secret and <see cref="migrationGeneration"/> from the relay. Every claim rotates
+        /// them, so a client that joined before the last one needs this before it can claim the room itself. Call it
+        /// while the client is disconnected; connecting fetches them anyway.
+        /// </summary>
+        public async Task RefreshHostMigrationCredentialsAsync(CancellationToken cancellationToken = default)
+        {
+            using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            var joined = await PurrTransportUtils.Join(_masterServer, _roomName, cancellation, projectKey);
+            cancellationToken.ThrowIfCancellationRequested();
+
+            _clientJoinInfo = joined;
+            _migrationGeneration = joined.hasMigrationGeneration ? joined.migrationGeneration : null;
+            _relayRoomName = RelayNameOf(joined.roomName, _roomName);
+        }
+
+        /// <summary>
         /// Host migration over the relay: claims the room so this peer becomes its host, and prepares the next
         /// StartServer (NetworkManager.PromoteToServer) to take it over. Call it on the elected client only, while
         /// it still knows the room it joined. Every room secret rotates; the other clients reconnect with
