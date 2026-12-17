@@ -12,6 +12,7 @@ var classPurrNet_1_1Transports_1_1PurrTransport =
     [ "GetP2pEndpoint", "classPurrNet_1_1Transports_1_1PurrTransport.html#a494876d88e0afc801b7a91f4a82cbed2", null ],
     [ "GetRoundTripTime", "classPurrNet_1_1Transports_1_1PurrTransport.html#aab98e7f9322ba813c454a1e468adec2c", null ],
     [ "PingInternal", "classPurrNet_1_1Transports_1_1PurrTransport.html#a7d3471c46b45ed73ba31bfc43e427b94", null ],
+    [ "RefreshHostMigrationCredentialsAsync", "classPurrNet_1_1Transports_1_1PurrTransport.html#a1e36c67d48533899cc26577e5042bb79", null ],
     [ "SendPipeData", "classPurrNet_1_1Transports_1_1PurrTransport.html#a2b38a6a955020047616a1108a3818058", null ],
     [ "attemptDirectConnection", "classPurrNet_1_1Transports_1_1PurrTransport.html#ad729d853134402a9c8eeddac0e6f7a08", null ],
     [ "clientConnectionProtocol", "classPurrNet_1_1Transports_1_1PurrTransport.html#acfe8a7db402852b3687bb9930c289bfb", null ],

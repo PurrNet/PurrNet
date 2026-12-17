@@ -38,7 +38,7 @@ var namespacePurrNet_1_1Modules =
     [ "NetworkTransformModule", "classPurrNet_1_1Modules_1_1NetworkTransformModule.html", null ],
     [ "ObserverFilter", "structPurrNet_1_1Modules_1_1ObserverFilter.html", null ],
     [ "PendingSceneOperation", "structPurrNet_1_1Modules_1_1PendingSceneOperation.html", null ],
-    [ "PlayerJoinedEvent", "structPurrNet_1_1Modules_1_1PlayerJoinedEvent.html", null ],
+    [ "PlayerJoinedEvent", "structPurrNet_1_1Modules_1_1PlayerJoinedEvent.html", "structPurrNet_1_1Modules_1_1PlayerJoinedEvent" ],
     [ "PlayerKickedAck", "structPurrNet_1_1Modules_1_1PlayerKickedAck.html", null ],
     [ "PlayerKickedPacket", "structPurrNet_1_1Modules_1_1PlayerKickedPacket.html", null ],
     [ "PlayerLeftEvent", "structPurrNet_1_1Modules_1_1PlayerLeftEvent.html", null ],
