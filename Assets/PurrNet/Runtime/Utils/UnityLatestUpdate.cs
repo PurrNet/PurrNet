@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 using System.Threading.Tasks;
 using PurrNet.Pooling;
 using PurrNet.Utils;
@@ -149,6 +150,50 @@ namespace PurrNet
             }
         }
 
+        private static List<Action> _nextUpdate = new();
+        private static List<Action> _runningNextUpdate = new();
+
+        /// <summary>
+        /// Like <see cref="Yield"/> without the garbage, for loops that wait many frames. Await it directly, on the
+        /// Unity main thread.
+        /// </summary>
+        internal static NextUpdateAwaitable NextUpdate() => default;
+
+        internal static void RunNextUpdate()
+        {
+            if (_nextUpdate.Count == 0)
+                return;
+
+            // Anything that waits again while this runs goes to the other list, so to the next update.
+            (_nextUpdate, _runningNextUpdate) = (_runningNextUpdate, _nextUpdate);
+            for (var i = 0; i < _runningNextUpdate.Count; i++)
+            {
+                try
+                {
+                    _runningNextUpdate[i]();
+                }
+                catch (Exception e)
+                {
+                    Debug.LogException(e);
+                }
+            }
+
+            _runningNextUpdate.Clear();
+        }
+
+        internal readonly struct NextUpdateAwaitable : ICriticalNotifyCompletion
+        {
+            public NextUpdateAwaitable GetAwaiter() => this;
+
+            public bool IsCompleted => false;
+
+            public void GetResult() { }
+
+            public void OnCompleted(Action continuation) => _nextUpdate.Add(continuation);
+
+            public void UnsafeOnCompleted(Action continuation) => _nextUpdate.Add(continuation);
+        }
+
         /// <summary>Completes after at least <paramref name="seconds"/> of Unity update time.</summary>
         /// <remarks>Call from the Unity main thread.</remarks>
         public static Task WaitSeconds(float seconds)
@@ -172,6 +217,7 @@ namespace PurrNet
         private static void OnSubsystemRegistration()
         {
             _update.Clear();
+            _nextUpdate.Clear();
             _fixedUpdate.Clear();
             _latestUpdate.Clear();
             _postLatestUpdate.Clear();
@@ -212,6 +258,7 @@ namespace PurrNet
         private void Update()
         {
             TriggerPendingAsaps();
+            RunNextUpdate();
             _update.Invoke();
 #if UNITY_EDITOR && PURR_LEAKS_CHECK
             _sweep += Time.deltaTime;
