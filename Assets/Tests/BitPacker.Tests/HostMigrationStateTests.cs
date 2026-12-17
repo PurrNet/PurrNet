@@ -202,6 +202,21 @@ public class HostMigrationStateTests
     }
 
     [UnityTest]
+    public IEnumerator SlowLogin_IsNotRestarted_WhileTheTransferIsConnected()
+    {
+        yield return StartConnectedClient();
+
+        _manager.hostMigrationTimeout = 4.5f;
+        var before = _transport.connectAttempts;
+        // This transport connects but nobody answers the login, like an authenticator that takes its time.
+        _manager.TransferToNewServer();
+        yield return WaitUntil(() => !_manager.isTranferingToNewServer, 6f);
+
+        Assert.That(_manager.isTranferingToNewServer, Is.False, "the transfer ignored its timeout");
+        Assert.That(_transport.connectAttempts - before, Is.EqualTo(1), "a connected client was disconnected before it could log in");
+    }
+
+    [UnityTest]
     public IEnumerator PromotionWithNobodyElse_SettlesTheRosterAtOnce()
     {
         yield return StartConnectedClient();

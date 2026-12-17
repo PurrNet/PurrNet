@@ -175,6 +175,10 @@ namespace PurrNet.Modules
                 if (identity.id.HasValue && identity.id.Value.id.value >= _nextId)
                     _nextId = identity.id.Value.id.value + 1;
 
+                // A player that comes back keeps counting after the objects it already spawned.
+                if (identity.id.HasValue && !identity.id.Value.scope.isServer)
+                    _playersManager.RegisterKnownClientId(identity.id.Value);
+
                 identity.ClearObservers();
             }
         }

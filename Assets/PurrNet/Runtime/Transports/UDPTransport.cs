@@ -290,6 +290,8 @@ namespace PurrNet.Transports
             failure = null;
             if (isPromotion)
             {
+                // This peer's own client joins the server it is about to start, not the old host's.
+                _address = "127.0.0.1";
                 if (endpoint.port != 0)
                     _serverPort = endpoint.port;
                 return true;
