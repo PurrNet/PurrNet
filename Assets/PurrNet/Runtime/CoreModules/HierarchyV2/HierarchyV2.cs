@@ -394,6 +394,8 @@ namespace PurrNet.Modules
         {
             if (_playersManager.lastNid.HasValue)
                 OnNetworkIDReceived(_playersManager.lastNid.Value);
+            // Runs again on a transfer to a new server.
+            _playersManager.onLocalPlayerReceivedID -= OnPlayerReceivedID;
             if (_playersManager.localPlayerId.HasValue)
                 OnPlayerReceivedID(_playersManager.localPlayerId.Value);
             else _playersManager.onLocalPlayerReceivedID += OnPlayerReceivedID;

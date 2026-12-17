@@ -697,6 +697,8 @@ namespace PurrNet.Modules
 
         private void OnClientLoginResponse(Connection conn, ServerLoginResponse data, bool asServer)
         {
+            _networkManager.ResetClientForNewServer();
+
             if (!string.IsNullOrEmpty(data.cookie))
                 _authModule.SetClientConnectionCookie(data.cookie);
             _localCookie = data.cookie;

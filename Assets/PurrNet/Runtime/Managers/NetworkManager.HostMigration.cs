@@ -70,6 +70,10 @@ namespace PurrNet
             _clientStopRequested = false;
             _clientKicked = false;
 
+            // The new server does not want this client, so the transfer must not connect it again.
+            if (kicked && isTranferingToNewServer)
+                LeaveHostMigration();
+
             try
             {
                 onClientDisconnected?.Invoke(new ClientDisconnectInfo(conn, reason, local, kicked));
@@ -81,9 +85,37 @@ namespace PurrNet
         }
 
         /// <summary>
+        /// Fires when something calls <see cref="StopClient"/>, also when the client is not connected at that moment.
+        /// The stops PurrNet makes itself during a promotion or transfer do not raise it, so a host migration system
+        /// can tell that the player is leaving.
+        /// </summary>
+        public event Action onClientStopRequested;
+
+        private void RaiseClientStopRequested()
+        {
+            try
+            {
+                onClientStopRequested?.Invoke();
+            }
+            catch (Exception e)
+            {
+                PurrLogger.LogException(e);
+            }
+        }
+
+        // The player left, so a cancelled migration does not keep the old session for another attempt.
+        private bool _leftDuringHostMigration;
+
+        private void LeaveHostMigration()
+        {
+            _leftDuringHostMigration = true;
+            CancelHostMigration();
+        }
+
+        /// <summary>
         /// When true, a PromoteToServer or TransferToNewServer that gives up (time limit, CancelHostMigration, or
         /// an error) keeps the client state preserved as if <see cref="PreserveClientStateForHostMigration"/> had
-        /// been called again, so another attempt can start from the same world. Call
+        /// been called again, so another attempt can start from the same world. StopClient never keeps it. Call
         /// <see cref="ReleaseClientStateForHostMigration"/> to give up for good. False, the default, cleans the
         /// client up after a failed attempt.
         /// </summary>
