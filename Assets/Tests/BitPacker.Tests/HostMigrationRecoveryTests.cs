@@ -436,4 +436,187 @@ public class HostMigrationRecoveryTests
         Assert.That(transport.migrationGeneration, Is.EqualTo(2), "the old join replaced the new one's credentials");
         transport.Disconnect();
     }
+
+    [UnityTest]
+    public IEnumerator CancelledRelayRoom_DoesNotReplaceTheNextOne()
+    {
+        const string url = "http://127.0.0.1:27444/";
+        using var relay = new HttpListener();
+        relay.Prefixes.Add(url);
+        relay.Start();
+        using var releaseFirst = new ManualResetEventSlim();
+        var firstAsked = false;
+        _ = Task.Run(() =>
+        {
+            while (relay.IsListening)
+            {
+                HttpListenerContext request;
+                try { request = relay.GetContext(); }
+                catch { return; }
+
+                _ = Task.Run(() =>
+                {
+                    var room = request.Request.Headers["name"];
+                    if (room == "first")
+                    {
+                        firstAsked = true;
+                        releaseFirst.Wait(10000);
+                    }
+
+                    var body = Encoding.UTF8.GetBytes(
+                        $"{{\"secret\":\"{room}\",\"udpPortV2\":27445,\"migrationGeneration\":{(room == "first" ? 1 : 2)}}}");
+                    request.Response.OutputStream.Write(body, 0, body.Length);
+                    request.Response.Close();
+                });
+            }
+        });
+
+        var go = new GameObject("relay");
+        _created.Add(go);
+        var transport = go.AddComponent<PurrTransport>();
+        transport.masterServer = url;
+        transport.SetServer(new RelayServer { host = "127.0.0.1", region = "test" });
+
+        transport.roomName = "first";
+        transport.Listen(0);
+        yield return WaitUntil(() => firstAsked, 5f);
+        transport.StopListening();
+
+        transport.roomName = "second";
+        transport.Listen(0);
+        yield return WaitUntil(() => transport.migrationGeneration == 2, 5f);
+        Assert.That(transport.migrationGeneration, Is.EqualTo(2), "the second room was never allocated");
+        yield return WaitSeconds(0.2f);
+        transport.StopListening();
+
+        releaseFirst.Set();
+        yield return WaitSeconds(1.5f);
+
+        var joinInfo = (HostJoinInfo)typeof(PurrTransport).GetField("_hostJoinInfo",
+            BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(transport);
+        Assert.That(joinInfo.secret, Is.EqualTo("second"), "the old room replaced the new one's credentials");
+    }
+
+    [UnityTest]
+    public IEnumerator UdpDisconnectInsideAMessage_IsReportedOnce()
+    {
+        var server = CreateRawTransport();
+        var client = CreateRawTransport();
+        server.Listen(FirstPort);
+        client.Connect("127.0.0.1", FirstPort);
+        yield return WaitUntil(() =>
+        {
+            Pump(server);
+            Pump(client);
+            return client.clientState == ConnectionState.Connected && server.connections.Count == 1;
+        });
+        Assert.That(client.clientState, Is.EqualTo(ConnectionState.Connected));
+
+        var reports = 0;
+        client.onDisconnected += (_, _, _) => reports++;
+        client.onDataReceived += (_, _, _) => client.Disconnect();
+
+        // The message and the end of the connection arrive together.
+        var target = server.connections[0];
+        server.SendToClient(target, new ByteData(new byte[] { 1 }, 0, 1));
+        server.FlushConnection(target, true);
+        server.CloseConnection(target);
+        yield return WaitUntil(() => { Pump(server); return false; }, 0.2f);
+        yield return WaitUntil(() => { Pump(server); Pump(client); return false; }, 0.3f);
+
+        Assert.That(client.clientState, Is.EqualTo(ConnectionState.Disconnected));
+        Assert.That(reports, Is.EqualTo(1));
+    }
+
+    [UnityTest]
+    public IEnumerator RefusedLogin_EndsTheTransfer()
+    {
+        yield return JoinWithSpawnedObject();
+
+        var second = CreateUdpManager("SecondServer", SecondPort);
+        second.authenticator = second.gameObject.AddComponent<PurrNet.Authentication.SimpleAuthenticator>();
+        second.StartServer();
+        yield return WaitUntil(() => second.isServer);
+
+        var reports = new List<ClientDisconnectInfo>();
+        _client.onClientDisconnected += reports.Add;
+        LogAssert.ignoreFailingMessages = true;
+        ((UDPTransport)_client.transport).serverPort = SecondPort;
+        _client.TransferToNewServer();
+        yield return WaitUntil(() => !_client.isTranferingToNewServer, 5f);
+
+        Assert.That(_client.isTranferingToNewServer, Is.False, "the refused player kept trying");
+        Assert.That(reports.Count, Is.EqualTo(2), "the old server and one attempt on the new one");
+        Assert.That(reports[1].wasKicked, Is.True, "a refusal looked like a lost host");
+    }
+
+    [UnityTest]
+    public IEnumerator JoiningAgainRightAfterLeaving_Works([Values(true, false)] bool duringPromotion)
+    {
+        yield return JoinWithSpawnedObject();
+        var old = CopyOf(_client);
+        var second = CreateUdpManager("SecondServer", SecondPort);
+        second.StartServer();
+        yield return WaitUntil(() => second.isServer);
+
+        // Nobody listens on the first port for the transfer, and the promotion cannot have it.
+        var transport = (UDPTransport)_client.transport;
+        if (duringPromotion)
+        {
+            LogAssert.ignoreFailingMessages = true;
+            transport.serverPort = SecondPort;
+            _client.PromoteToServer();
+        }
+        else
+        {
+            transport.serverPort = 27446;
+            _client.TransferToNewServer();
+        }
+        yield return WaitSeconds(0.3f);
+
+        _client.StopClient();
+        transport.serverPort = SecondPort;
+        _client.StartClient();
+        yield return WaitUntil(() => _client.isLocalPlayerReady && _client.clientState == ConnectionState.Connected, 5f);
+
+        Assert.That(_client.clientState, Is.EqualTo(ConnectionState.Connected), "the new join disappeared");
+        Assert.That(second.players.Count, Is.EqualTo(1));
+        Assert.That(_client.isServer, Is.False);
+        Assert.That(old && old.isSpawned, Is.False, "an object of the match that was left survived");
+    }
+
+    [UnityTest]
+    public IEnumerator RpcOfTheOldMatch_IsNotSentToAServerThatIsStillLoggingIn()
+    {
+        yield return JoinWithSpawnedObject();
+        var carried = CopyOf(_client);
+        var silent = CreateRawTransport();
+        silent.Listen(SecondPort);
+        var received = 0;
+        silent.onDataReceived += (_, _, _) => received++;
+
+        ((UDPTransport)_client.transport).serverPort = SecondPort;
+        _client.TransferToNewServer();
+        yield return WaitUntil(() => { Pump(silent); return _client.clientState == ConnectionState.Connected && received > 0; });
+        Assert.That(received, Is.GreaterThan(0), "the test never reached the login");
+        yield return WaitUntil(() => { Pump(silent); return false; }, 0.3f);
+
+        received = 0;
+        carried.TellServerNow(1);
+        yield return WaitUntil(() => { Pump(silent); return false; }, 0.3f);
+        Assert.That(received, Is.Zero);
+    }
+
+    [Test]
+    public void DirectRelayConnection_GetsTimeToFallBackToTheRelay()
+    {
+        var go = new GameObject("relay");
+        _created.Add(go);
+        var transport = go.AddComponent<PurrTransport>();
+
+        transport.attemptDirectConnection = false;
+        var relayOnly = transport.connectTimeoutSeconds;
+        transport.attemptDirectConnection = true;
+        Assert.That(transport.connectTimeoutSeconds, Is.GreaterThanOrEqualTo(relayOnly + 8f));
+    }
 }

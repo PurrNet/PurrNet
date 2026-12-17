@@ -17,6 +17,9 @@ public class PromotedHostProbe : NetworkIdentity, ITick, IPlayerEvents
 
     public void OnTick(float delta) => ticks++;
 
+    [ServerRpc(Channel.Unreliable, requireOwnership: false, immediate: true)]
+    public void TellServerNow(int value) { }
+
     public void OnPlayerConnected(PlayerID playerId, bool isReconnect, bool asServer)
     {
         if (asServer)
