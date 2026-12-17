@@ -1,3 +1,15 @@
+# [1.27.0-beta.7](https://github.com/PurrNet/PurrNet/compare/v1.27.0-beta.6...v1.27.0-beta.7) (2026-12-17)
+
+
+### Bug Fixes
+
+* recognize PurrNet Cheetah and earlier Simulation packages for Consensus ([bb2e9c8](https://github.com/PurrNet/PurrNet/commit/bb2e9c81664e1cdb6b77c726ccce1cd3180bedbc))
+
+
+### Features
+
+* support optional PurrTransport consensus rooms with Cheetah, defaulting to loopback ([34f803e](https://github.com/PurrNet/PurrNet/commit/34f803ed4d2434997786c071c389a4eb9f7ee550))
+
 # [1.27.0-beta.6](https://github.com/PurrNet/PurrNet/compare/v1.27.0-beta.5...v1.27.0-beta.6) (2026-12-17)
 
 
