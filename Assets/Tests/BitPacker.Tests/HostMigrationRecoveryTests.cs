@@ -607,16 +607,40 @@ public class HostMigrationRecoveryTests
         Assert.That(received, Is.Zero);
     }
 
-    [Test]
-    public void DirectRelayConnection_GetsTimeToFallBackToTheRelay()
+    [UnityTest]
+    public IEnumerator Transfer_DoesNotRestartAConnectionThatIsNearlyThere()
     {
-        var go = new GameObject("relay");
-        _created.Add(go);
-        var transport = go.AddComponent<PurrTransport>();
+        yield return JoinOnTestTransport();
+        var transport = (HostMigrationTestTransport)_client.transport;
+        var before = transport.connectAttempts;
+        transport.connectSeconds = 15f;
+        transport.finishesConnecting = true;
+        _client.TransferToNewServer();
+        yield return WaitUntil(() => transport.connectAttempts > before);
+        yield return WaitUntil(() => transport.clientState == ConnectionState.Connected, 17f);
 
-        transport.attemptDirectConnection = false;
-        var relayOnly = transport.connectTimeoutSeconds;
-        transport.attemptDirectConnection = true;
-        Assert.That(transport.connectTimeoutSeconds, Is.GreaterThanOrEqualTo(relayOnly + 8f));
+        Assert.That(transport.clientState, Is.EqualTo(ConnectionState.Connected));
+        Assert.That(transport.connectAttempts - before, Is.EqualTo(1));
+    }
+
+    [UnityTest]
+    public IEnumerator StopServer_DuringAPromotion_CountsAsLeaving()
+    {
+        yield return JoinOnTestTransport();
+        var transport = (HostMigrationTestTransport)_client.transport;
+        transport.listenFailuresLeft = int.MaxValue;
+        var requests = 0;
+        _client.onClientStopRequested += () => requests++;
+        _client.PromoteToServer();
+        yield return WaitUntil(() => transport.listenAttempts > 0);
+        Assert.That(requests, Is.Zero);
+
+        _client.StopServer();
+        Assert.That(requests, Is.EqualTo(1));
+        yield return WaitUntil(() => !_client.isPromotingToServer, 2f);
+        yield return WaitSeconds(0.3f);
+
+        _client.StopServer();
+        Assert.That(requests, Is.EqualTo(1), "an ordinary StopServer is not the client leaving");
     }
 }

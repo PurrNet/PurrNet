@@ -2460,6 +2460,9 @@ namespace PurrNet
 
         private const float TransferToNewServerConnectRetryIntervalSeconds = 2f;
 
+        // A connection that is still being made gets this long before it is started over.
+        private const float TransferToNewServerConnectTimeoutSeconds = 12f;
+
         /// <summary>
         /// Transfers the current connection to a new server. This operation is asynchronous
         /// and is typically used to migrate a client to a different server while maintaining
@@ -2538,7 +2541,8 @@ namespace PurrNet
                     continue;
 
                 if (clientState == ConnectionState.Connecting &&
-                    Time.unscaledTimeAsDouble - connectStartedAt < _transport.connectTimeoutSeconds)
+                    (_transport.isFinishingConnection ||
+                     Time.unscaledTimeAsDouble - connectStartedAt < TransferToNewServerConnectTimeoutSeconds))
                     continue;
 
                 _clientStopRequested = true;
@@ -2861,10 +2865,13 @@ namespace PurrNet
         /// </summary>
         public void StopServer()
         {
-            if (isPromotingToServer)
+            bool leaving = isPromotingToServer;
+            if (leaving)
                 LeaveHostMigration();
             _startServerAfterLeaving = false;
             StopServerRole();
+            if (leaving)
+                RaiseClientStopRequested();
         }
 
         private void StopServerRole()

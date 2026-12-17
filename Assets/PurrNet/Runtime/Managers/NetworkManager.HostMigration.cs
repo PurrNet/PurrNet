@@ -85,7 +85,8 @@ namespace PurrNet
         }
 
         /// <summary>
-        /// Fires when something calls <see cref="StopClient"/>, also when the client is not connected at that moment.
+        /// Fires when something calls <see cref="StopClient"/>, also when the client is not connected at that moment,
+        /// or <see cref="StopServer"/> during a promotion, when this peer is between the two roles.
         /// The stops PurrNet makes itself during a promotion or transfer do not raise it, so a host migration system
         /// can tell that the player is leaving.
         /// </summary>

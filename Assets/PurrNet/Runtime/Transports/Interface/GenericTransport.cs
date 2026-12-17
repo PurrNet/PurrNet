@@ -19,8 +19,11 @@ namespace PurrNet.Transports
         /// </summary>
         public virtual bool isPinging { get; private set; }
 
-        /// <summary>How long a connection may take before a transfer to a new server starts it over.</summary>
-        internal virtual float connectTimeoutSeconds => 12f;
+        /// <summary>
+        /// True while the server has been reached and only the last part of connecting is left, which always ends by
+        /// itself. A transfer to a new server does not start such a connection over.
+        /// </summary>
+        internal virtual bool isFinishingConnection => false;
 
         internal Func<bool> externalPump;
 

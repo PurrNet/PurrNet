@@ -816,9 +816,8 @@ namespace PurrNet.Transports
         /// </summary>
         private float P2PResolveTimeout => Mathf.Max(1f, _natResolveTimeout);
 
-        // Joining the relay comes first, then the direct connection, then the relay after all.
-        internal override float connectTimeoutSeconds =>
-            base.connectTimeoutSeconds + (attemptDirectConnection ? P2PResolveTimeout : 0f);
+        // On the relay and trying a direct connection, which falls back to the relay when it takes too long.
+        internal override bool isFinishingConnection => clientSessionLink == SessionLink.Resolving;
 
         /// <summary>NAT punching is only relevant on the (non-pipe) UDP transport.</summary>
         private bool clientNatEnabled => _isUsingUDP && !_isPipeMode && _udpClient?.NatPunchEnabled == true;

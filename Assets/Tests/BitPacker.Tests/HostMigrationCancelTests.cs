@@ -246,6 +246,9 @@ public class HostMigrationTestTransport : GenericTransport, ITransport
     public bool clientConnects = true;
     public float disconnectSeconds;
     public float connectSeconds;
+    public bool finishesConnecting;
+
+    internal override bool isFinishingConnection => finishesConnecting && clientState == ConnectionState.Connecting;
 
     public int listenAttempts { get; private set; }
     public int connectAttempts { get; private set; }
