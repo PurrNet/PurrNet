@@ -208,6 +208,21 @@ namespace PurrNet
             Subscribe(callback, false);
         }
 
+        /// <summary>
+        /// A promoted server takes over the client's broadcaster, with the handlers that only asked for client messages.
+        /// </summary>
+        private void DropClientSubscriptions()
+        {
+            if (!TryGetModule(out PlayersBroadcaster broadcaster, true))
+                return;
+
+            foreach (var subscriptions in _clientPendingSubscriptions.Values)
+            {
+                foreach (var subscription in subscriptions)
+                    ((IPendingSubscription)subscription).Unsubscribe(broadcaster);
+            }
+        }
+
         private void RenewSubscriptions(bool asServer)
         {
             if (!TryGetModule(out PlayersBroadcaster broadcaster, asServer))
@@ -344,6 +359,7 @@ namespace PurrNet
         private interface IPendingSubscription
         {
             void Subscribe(PlayersBroadcaster broadcaster);
+            void Unsubscribe(PlayersBroadcaster broadcaster);
         }
 
         private class PendingSubscription<T> : IPendingSubscription where T : new()
@@ -358,6 +374,11 @@ namespace PurrNet
             public void Subscribe(PlayersBroadcaster broadcaster)
             {
                 broadcaster.Subscribe(Callback);
+            }
+
+            public void Unsubscribe(PlayersBroadcaster broadcaster)
+            {
+                broadcaster.Unsubscribe(Callback);
             }
         }
     }

@@ -217,9 +217,9 @@ public class HostMigrationCancelTests
         yield return WaitUntil(() => _transport.connectAttempts == connectsBefore + 1, 3f);
         Assert.That(_transport.connectAttempts, Is.EqualTo(connectsBefore + 1));
 
-        // The retry two seconds in stops the transport, and this one takes a second to report Disconnected.
+        // A connection that hangs is stopped after 12 seconds, and this one takes a second to report Disconnected.
         _transport.disconnectSeconds = 1f;
-        yield return WaitUntil(() => _transport.clientState == ConnectionState.Disconnecting, 4f);
+        yield return WaitUntil(() => _transport.clientState == ConnectionState.Disconnecting, 16f);
         Assert.That(_transport.clientState, Is.EqualTo(ConnectionState.Disconnecting), "the transfer never retried");
 
         _manager.CancelHostMigration();
@@ -245,6 +245,10 @@ public class HostMigrationTestTransport : GenericTransport, ITransport
     public bool listenThrows;
     public bool clientConnects = true;
     public float disconnectSeconds;
+    public float connectSeconds;
+    public bool finishesConnecting;
+
+    internal override bool isFinishingConnection => finishesConnecting && clientState == ConnectionState.Connecting;
 
     public int listenAttempts { get; private set; }
     public int connectAttempts { get; private set; }
@@ -252,6 +256,7 @@ public class HostMigrationTestTransport : GenericTransport, ITransport
     static readonly Connection ServerConnection = new Connection(0);
     bool _connected;
     double _disconnectAt = -1;
+    double _connectAt = -1;
 
 #pragma warning disable CS0067
     public event OnConnected onConnected;
@@ -298,6 +303,18 @@ public class HostMigrationTestTransport : GenericTransport, ITransport
         if (!clientConnects)
             return;
 
+        if (connectSeconds > 0)
+        {
+            _connectAt = Time.unscaledTimeAsDouble + connectSeconds;
+            return;
+        }
+
+        FinishConnect();
+    }
+
+    void FinishConnect()
+    {
+        _connectAt = -1;
         _connected = true;
         SetClientState(ConnectionState.Connected);
         onConnected?.Invoke(ServerConnection, false);
@@ -308,6 +325,7 @@ public class HostMigrationTestTransport : GenericTransport, ITransport
         if (clientState is ConnectionState.Disconnected or ConnectionState.Disconnecting)
             return;
 
+        _connectAt = -1;
         SetClientState(ConnectionState.Disconnecting);
 
         if (disconnectSeconds > 0)
@@ -319,6 +337,8 @@ public class HostMigrationTestTransport : GenericTransport, ITransport
     {
         if (_disconnectAt >= 0 && Time.unscaledTimeAsDouble >= _disconnectAt)
             FinishDisconnect();
+        if (_connectAt >= 0 && Time.unscaledTimeAsDouble >= _connectAt)
+            FinishConnect();
     }
 
     /// <summary>The server end drops the client, as a lost host does.</summary>

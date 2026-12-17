@@ -25,8 +25,8 @@ namespace PurrNet
         public bool wasLocalRequest { get; }
 
         /// <summary>
-        /// True when the server kicked this client (<see cref="PurrNet.Modules.PlayersManager.KickPlayer"/>): the
-        /// host is still there, so this is not a host loss.
+        /// True when the server kicked this client (<see cref="PurrNet.Modules.PlayersManager.KickPlayer"/>) or
+        /// refused its login: the host is still there, so this is not a host loss.
         /// </summary>
         public bool wasKicked { get; }
 
@@ -55,7 +55,7 @@ namespace PurrNet
         // Set by every local request to stop the client; consumed by the next client disconnect.
         private bool _clientStopRequested;
 
-        // Set when the server says it kicked this client; consumed by the next client disconnect.
+        // Set when the server says it kicked or refused this client; consumed by the next client disconnect.
         private bool _clientKicked;
 
         internal void MarkClientKicked()
@@ -70,6 +70,10 @@ namespace PurrNet
             _clientStopRequested = false;
             _clientKicked = false;
 
+            // The new server does not want this client, so the transfer must not connect it again.
+            if (kicked && isTranferingToNewServer)
+                LeaveHostMigration();
+
             try
             {
                 onClientDisconnected?.Invoke(new ClientDisconnectInfo(conn, reason, local, kicked));
@@ -81,9 +85,57 @@ namespace PurrNet
         }
 
         /// <summary>
+        /// Fires when something calls <see cref="StopClient"/>, also when the client is not connected at that moment,
+        /// or <see cref="StopServer"/> during a promotion, when this peer is between the two roles.
+        /// The stops PurrNet makes itself during a promotion or transfer do not raise it, so a host migration system
+        /// can tell that the player is leaving.
+        /// </summary>
+        public event Action onClientStopRequested;
+
+        private void RaiseClientStopRequested()
+        {
+            try
+            {
+                onClientStopRequested?.Invoke();
+            }
+            catch (Exception e)
+            {
+                PurrLogger.LogException(e);
+            }
+        }
+
+        // The player left, and the migration has not finished stopping yet. It does not keep the old session for
+        // another attempt, and a start asked for meanwhile waits, or the migration would stop that one as well.
+        private bool _isLeavingHostMigration;
+        private bool _startClientAfterLeaving;
+        private bool _startServerAfterLeaving;
+
+        private void LeaveHostMigration()
+        {
+            _isLeavingHostMigration = true;
+            CancelHostMigration();
+        }
+
+        private void FinishLeavingHostMigration()
+        {
+            _isLeavingHostMigration = false;
+            bool startServer = _startServerAfterLeaving;
+            bool startClient = _startClientAfterLeaving;
+            _startServerAfterLeaving = false;
+            _startClientAfterLeaving = false;
+
+            if (!isActiveAndEnabled)
+                return;
+            if (startServer)
+                StartServer();
+            if (startClient)
+                StartClient();
+        }
+
+        /// <summary>
         /// When true, a PromoteToServer or TransferToNewServer that gives up (time limit, CancelHostMigration, or
         /// an error) keeps the client state preserved as if <see cref="PreserveClientStateForHostMigration"/> had
-        /// been called again, so another attempt can start from the same world. Call
+        /// been called again, so another attempt can start from the same world. StopClient never keeps it. Call
         /// <see cref="ReleaseClientStateForHostMigration"/> to give up for good. False, the default, cleans the
         /// client up after a failed attempt.
         /// </summary>
