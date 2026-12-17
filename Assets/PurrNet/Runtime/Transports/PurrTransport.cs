@@ -88,7 +88,8 @@ namespace PurrNet.Transports
             _hasHostingMode = true;
         }
 
-        [SerializeField, HideInInspector] private string _consensusUrl = "http://127.0.0.1:8080/";
+        private const string DefaultBalancerUrl = "https://purrtransport.purrservers.com/";
+        [SerializeField, HideInInspector] private string _consensusUrl = DefaultBalancerUrl;
         internal const string ConsensusSetup = "Hosted consensus requires a project. Link one in Tools/PurrNet/PurrServices " +
             "or set PurrTransport.projectKey to its public key (pk_pub_) before StartHost or StartClient.";
         internal const string ConsensusEndpoint = "Set PurrLay URL to the HTTPS balancer origin or http://127.0.0.1:<port>/ for local play.";
@@ -185,7 +186,7 @@ namespace PurrNet.Transports
         }
 
         [Header("Remote Settings")]
-        [SerializeField, HideInInspector] private string _masterServer = "https://purrtransport.purrservers.com/";
+        [SerializeField, HideInInspector] private string _masterServer = DefaultBalancerUrl;
         [SerializeField, HideInInspector] private string _roomName;
         [SerializeField, HideInInspector] private string _region;
         [SerializeField, HideInInspector] private string _host;
@@ -760,7 +761,7 @@ namespace PurrNet.Transports
         {
             if (_masterServer == "https://purrbalancer.riten.dev:8080/")
             {
-                _masterServer = "https://purrtransport.purrservers.com/";
+                _masterServer = DefaultBalancerUrl;
                 UnityEditor.EditorUtility.SetDirty(this);
                 UnityEditor.AssetDatabase.SaveAssets();
                 UnityEditor.AssetDatabase.Refresh();
