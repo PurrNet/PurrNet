@@ -1,3 +1,10 @@
+# [1.27.0-beta.11](https://github.com/PurrNet/PurrNet/compare/v1.27.0-beta.10...v1.27.0-beta.11) (2026-12-17)
+
+
+### Bug Fixes
+
+* use the hosted PurrLay URL for new Consensus transports ([2561b24](https://github.com/PurrNet/PurrNet/commit/2561b2473ead9921db3c32d638049b837237cbc8))
+
 # [1.27.0-beta.10](https://github.com/PurrNet/PurrNet/compare/v1.27.0-beta.9...v1.27.0-beta.10) (2026-12-17)
 
 
