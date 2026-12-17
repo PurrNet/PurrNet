@@ -2250,7 +2250,7 @@ namespace PurrNet
                 if (done() || Time.unscaledTimeAsDouble >= waitUntil)
                     return true;
 
-                await UnityLatestUpdate.Yield();
+                await UnityLatestUpdate.NextUpdate();
             }
         }
 
@@ -2417,7 +2417,7 @@ namespace PurrNet
                     PurrLogger.LogWarning("Host migration abort timed out waiting for the transport to disconnect.");
                     break;
                 }
-                await UnityLatestUpdate.Yield();
+                await UnityLatestUpdate.NextUpdate();
             }
         }
 

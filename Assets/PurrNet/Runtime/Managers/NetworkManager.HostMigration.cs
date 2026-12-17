@@ -207,7 +207,7 @@ namespace PurrNet
                         return;
                     }
 
-                    await UnityLatestUpdate.Yield();
+                    await UnityLatestUpdate.NextUpdate();
                 }
             }
             catch (Exception e)
