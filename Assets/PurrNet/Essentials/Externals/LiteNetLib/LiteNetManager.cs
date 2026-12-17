@@ -682,7 +682,18 @@ namespace LiteNetLib
                 {
                     netPeer = CreateIncomingPeer(request, GetNextPeerId());
                     AddPeer(netPeer);
-                    CreateEvent(NetEvent.EType.Connect, netPeer);
+                    if (UnsyncedEvents || _manualMode)
+                    {
+                        //The event runs right here and may send, which the client ignores before it is accepted
+                        netPeer.SendConnectAccept();
+                        CreateEvent(NetEvent.EType.Connect, netPeer);
+                    }
+                    else
+                    {
+                        //The receive thread can queue the client's first message as soon as it is accepted
+                        CreateEvent(NetEvent.EType.Connect, netPeer);
+                        netPeer.SendConnectAccept();
+                    }
                     NetDebug.Write(NetLogLevel.Trace, $"[NM] Received peer connection Id: {netPeer.ConnectTime}, EP: {netPeer}");
                 }
                 _requestsDict.Remove(request.RemoteEndPoint);

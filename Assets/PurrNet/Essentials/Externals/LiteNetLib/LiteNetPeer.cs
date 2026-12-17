@@ -463,11 +463,12 @@ namespace LiteNetLib
             //Make Connected
             _connectionState = ConnectionState.Connected;
 
-            //Send
-            NetManager.SendRaw(_connectAcceptPacket, this);
-
             NetDebug.Write(NetLogLevel.Trace, $"[CC] ConnectId: {_connectTime}");
         }
+
+        //Not sent by the constructor: the client can answer at once, and the manager has to know this peer by then
+        internal void SendConnectAccept() =>
+            NetManager.SendRaw(_connectAcceptPacket, this);
 
         //Reject
         internal void Reject(NetConnectRequestPacket requestData, byte[] data, int start, int length)
