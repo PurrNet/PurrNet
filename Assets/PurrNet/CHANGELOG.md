@@ -1,3 +1,19 @@
+# [1.27.0-beta.10](https://github.com/PurrNet/PurrNet/compare/v1.27.0-beta.9...v1.27.0-beta.10) (2026-12-17)
+
+
+### Bug Fixes
+
+* a cancelled relay join no longer stops or overwrites the one that replaced it ([8587b7b](https://github.com/PurrNet/PurrNet/commit/8587b7b4d2cd9873d7211116d7c39fda761a1dbe))
+* a cancelled relay room no longer replaces the credentials of the next one ([00fe9df](https://github.com/PurrNet/PurrNet/commit/00fe9dfef2b191d7d4bb6eccdd7b1eff93ae12e7))
+* a client could lose its UDP connection right after it was accepted ([12957d3](https://github.com/PurrNet/PurrNet/commit/12957d3aa5e2af746a94f81ba47b5736a3d7dfc8))
+* a promoted host no longer calls handlers that only asked for client messages ([20666f1](https://github.com/PurrNet/PurrNet/commit/20666f1fde02f8f77d980809d9aece6025156ffb))
+* a refused login ends a transfer, and joining right after leaving one works ([1fd9c2c](https://github.com/PurrNet/PurrNet/commit/1fd9c2cea7e366a74a04ecf2671e6b1312cdf806))
+* a transfer lets slow connections finish, keeps the old match until the new host accepts the login, and ends when the player leaves ([b739355](https://github.com/PurrNet/PurrNet/commit/b7393553f6110b063939559309c0a528c0500029))
+* a transfer waits for a direct connection to resolve, and StopServer during a promotion counts as leaving ([1ac0769](https://github.com/PurrNet/PurrNet/commit/1ac0769239142c0ec41738b5e3339c254f198bbb))
+* joins and leaves are only sent to players who logged in ([ed3bf17](https://github.com/PurrNet/PurrNet/commit/ed3bf178382abd45e194943dce64e9d75e069cb5))
+* report a UDP disconnect once when the client stops inside a message ([67920e3](https://github.com/PurrNet/PurrNet/commit/67920e3794abaaa4270cd1bddaceaf6e90134635))
+* UDP reports the disconnect when the client stops itself ([6a2b741](https://github.com/PurrNet/PurrNet/commit/6a2b741eeec9fe92860fa5a047734944a5a1b28b))
+
 # [1.27.0-beta.9](https://github.com/PurrNet/PurrNet/compare/v1.27.0-beta.8...v1.27.0-beta.9) (2026-12-17)
 
 
