@@ -134,10 +134,16 @@ public class PlayerCookieSharingRulesScenario : Scenario
 
             SetSharePlayerCookiesWithPeers(rules, true);
             var enabledEvent = BuildJoinEvent(players, player, connection);
-            if (enabledEvent.cookie != cookie)
+            if (enabledEvent.cookie == cookie)
             {
                 return ScenarioResult.Fail(
-                    $"cookie sharing rules: enabled flag did not emit expected cookie for player {player.id.value}");
+                    $"cookie sharing rules: enabled flag revealed the cookie of player {player.id.value} to its peers");
+            }
+
+            if (enabledEvent.cookie != Sha256(cookie))
+            {
+                return ScenarioResult.Fail(
+                    $"cookie sharing rules: enabled flag did not emit the cookie hash for player {player.id.value}");
             }
         }
         finally
@@ -146,6 +152,12 @@ public class PlayerCookieSharingRulesScenario : Scenario
         }
 
         return ScenarioResult.Ok();
+    }
+
+    private static string Sha256(string text)
+    {
+        using var sha = System.Security.Cryptography.SHA256.Create();
+        return Convert.ToBase64String(sha.ComputeHash(System.Text.Encoding.UTF8.GetBytes(text)));
     }
 
     private static bool TryPickPlayerWithCookie(

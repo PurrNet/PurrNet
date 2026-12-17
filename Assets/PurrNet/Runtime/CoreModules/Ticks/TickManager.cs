@@ -140,14 +140,21 @@ namespace PurrNet.Modules
         {
             _maxTicksPerFrame = Math.Max(1, maxTicksPerFrame);
             _asServer = asServer;
-            _identityTicks = new PurrAction<NetworkIdentity>(
-                asServer ? static identity => identity.ServerTick() : static identity => identity.ClientTick(), 256);
+            _identityTicks = new PurrAction<NetworkIdentity>(TickIdentity, 256);
             _lastTickTime = Time.unscaledTimeAsDouble;
             _networkManager = nm;
             tickDelta = 1f / tickRate;
             tickDeltaDouble = 1d / tickRate;
             _broadcaster = broadcaster;
             this.tickRate = tickRate;
+        }
+
+        // Reads the role on every tick: a promotion turns this client module into the server's.
+        private void TickIdentity(NetworkIdentity identity)
+        {
+            if (_asServer)
+                identity.ServerTick();
+            else identity.ClientTick();
         }
 
         public void Enable(bool asServer)

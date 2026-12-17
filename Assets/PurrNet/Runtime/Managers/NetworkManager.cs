@@ -2481,6 +2481,11 @@ namespace PurrNet
                 if (IsTransferredToNewServer())
                     break;
 
+                // Connected and logging in, which an authenticator can make take a while. If the server refuses or
+                // goes away this disconnects, and the next round connects again.
+                if (clientState == ConnectionState.Connected)
+                    continue;
+
                 _clientStopRequested = true;
                 _transport.StopClientInternalOnly();
                 _isCleaningClient = false;

@@ -1,3 +1,19 @@
+# [1.27.0-beta.6](https://github.com/PurrNet/PurrNet/compare/v1.27.0-beta.5...v1.27.0-beta.6) (2026-12-17)
+
+
+### Bug Fixes
+
+* a host promoted over UDP joins its own server instead of the old host's address ([8973f21](https://github.com/PurrNet/PurrNet/commit/8973f214d1e0398ce250bdd327d738b9b42527a7))
+* a transfer waits for a slow login instead of reconnecting every two seconds ([c98edba](https://github.com/PurrNet/PurrNet/commit/c98edba2432651a8b47e8f5b6342adb507253d89))
+* objects on a promoted host tick once per tick and get each player event once ([e0a14a0](https://github.com/PurrNet/PurrNet/commit/e0a14a0c8facbc70b04cc78571d8a87e208ba399))
+* players keep their identity through a host migration without sharing their cookies ([4bb6f87](https://github.com/PurrNet/PurrNet/commit/4bb6f87db5ddad200dbd83ff6e48ad1cc2019b2d))
+* Steam clients can migrate when the host is lost, and a promoted host joins its own server ([30dcc3c](https://github.com/PurrNet/PurrNet/commit/30dcc3c442cee12ab46503efa8d80dd80c95570a))
+
+
+### Features
+
+* a client can refresh its relay host migration credentials after someone else claimed the room ([775e525](https://github.com/PurrNet/PurrNet/commit/775e5253f908a51ad1f280660572367b10800be6))
+
 # [1.27.0-beta.5](https://github.com/PurrNet/PurrNet/compare/v1.27.0-beta.4...v1.27.0-beta.5) (2026-12-17)
 
 

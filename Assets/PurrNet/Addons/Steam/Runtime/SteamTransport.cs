@@ -283,7 +283,12 @@ namespace PurrNet.Steam
                 onConnected?.Invoke(new Connection(0), false);
 
             if (state == PurrConnectionState.Disconnected)
+            {
+                // State first, as UDPTransport does: host migration starts from onDisconnected and needs to see it.
+                clientState = state;
                 onDisconnected?.Invoke(new Connection(0), _client?.disconnectReason ?? DisconnectReason.ClientRequest, false);
+                return;
+            }
 
             clientState = state;
         }
@@ -407,9 +412,12 @@ namespace PurrNet.Steam
                 return false;
             }
 
-            // A promoted peer listens on its own SteamID.
+            // A promoted peer listens on its own SteamID, and its own client joins that server.
             if (isPromotion)
+            {
+                _address = "localhost";
                 return true;
+            }
 
             if (!endpoint.isValid || !ulong.TryParse(endpoint.address, out _))
             {
