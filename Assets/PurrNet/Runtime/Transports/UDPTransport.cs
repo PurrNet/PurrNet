@@ -312,8 +312,16 @@ namespace PurrNet.Transports
         // Set while connected, so a disconnect is reported once.
         private Connection? _clientConnection;
 
+        // The peer of the current connection. LiteNetLib can still raise events of an earlier one when the client
+        // disconnects inside a message. Compared by reference, since peers to the same address are equal.
+        private NetPeer _clientPeer;
+
         private void OnClientDisconnected(NetPeer peer, DisconnectInfo disconnectinfo)
         {
+            if (!ReferenceEquals(peer, _clientPeer))
+                return;
+
+            _clientPeer = null;
             _clientConnection = null;
             clientState = ConnectionState.Disconnected;
             TriggerConnectionStateEvent(false);
@@ -334,6 +342,9 @@ namespace PurrNet.Transports
 
         private void OnClientConnected(NetPeer peer)
         {
+            if (!ReferenceEquals(peer, _clientPeer))
+                return;
+
             var conn = new Connection(peer.Id);
             _clientConnection = conn;
             clientState = ConnectionState.Connected;
@@ -427,7 +438,7 @@ namespace PurrNet.Transports
                 _client.Start(0);
             else
                 _client.StartInManualMode(0);
-            _client.Connect(ip, port, "PurrNet");
+            _clientPeer = _client.Connect(ip, port, "PurrNet");
             TriggerConnectionStateEvent(false);
         }
 
@@ -441,6 +452,7 @@ namespace PurrNet.Transports
 
             _client.DisconnectAll();
             _client.Stop();
+            _clientPeer = null;
 
             clientState = ConnectionState.Disconnected;
             TriggerConnectionStateEvent(false);
