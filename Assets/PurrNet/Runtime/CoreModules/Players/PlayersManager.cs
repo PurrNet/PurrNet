@@ -709,7 +709,22 @@ namespace PurrNet.Modules
 
         private void SendNewUserToAllClients(Connection conn, PlayerID playerId)
         {
-            _broadcastModule.SendToAll(GetPlayerJoinEvent(playerId, conn));
+            SendToLoggedIn(GetPlayerJoinEvent(playerId, conn));
+        }
+
+        private readonly List<Connection> _loggedInConnections = new List<Connection>();
+
+        // Connections that have not logged in get the whole roster when they do.
+        private void SendToLoggedIn<T>(T data, Connection? except = null)
+        {
+            _loggedInConnections.Clear();
+            foreach (var conn in _connectionToPlayerId.Keys)
+            {
+                if (conn != except)
+                    _loggedInConnections.Add(conn);
+            }
+
+            _broadcastModule.Send(_loggedInConnections, data);
         }
 
         private PlayerJoinedEvent GetPlayerJoinEvent(PlayerID playerId, Connection conn)
@@ -735,7 +750,8 @@ namespace PurrNet.Modules
 
         private void SendUserLeftToAllClients(PlayerID playerId)
         {
-            _broadcastModule.SendToAll(new PlayerLeftEvent(playerId));
+            Connection? left = _playerToConnection.TryGetValue(playerId, out var conn) ? conn : null;
+            SendToLoggedIn(new PlayerLeftEvent(playerId), left);
         }
 
         private void SendSnapshotToClient(Connection conn)
