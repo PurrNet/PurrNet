@@ -1451,6 +1451,7 @@ namespace PurrNet
         {
             modules.MigrateFrom(_clientModules);
             RebindPromotedServerModules();
+            DropClientSubscriptions();
             RenewSubscriptions(true);
         }
 
