@@ -25,8 +25,8 @@ namespace PurrNet
         public bool wasLocalRequest { get; }
 
         /// <summary>
-        /// True when the server kicked this client (<see cref="PurrNet.Modules.PlayersManager.KickPlayer"/>): the
-        /// host is still there, so this is not a host loss.
+        /// True when the server kicked this client (<see cref="PurrNet.Modules.PlayersManager.KickPlayer"/>) or
+        /// refused its login: the host is still there, so this is not a host loss.
         /// </summary>
         public bool wasKicked { get; }
 
@@ -55,7 +55,7 @@ namespace PurrNet
         // Set by every local request to stop the client; consumed by the next client disconnect.
         private bool _clientStopRequested;
 
-        // Set when the server says it kicked this client; consumed by the next client disconnect.
+        // Set when the server says it kicked or refused this client; consumed by the next client disconnect.
         private bool _clientKicked;
 
         internal void MarkClientKicked()
@@ -103,13 +103,32 @@ namespace PurrNet
             }
         }
 
-        // The player left, so a cancelled migration does not keep the old session for another attempt.
-        private bool _leftDuringHostMigration;
+        // The player left, and the migration has not finished stopping yet. It does not keep the old session for
+        // another attempt, and a start asked for meanwhile waits, or the migration would stop that one as well.
+        private bool _isLeavingHostMigration;
+        private bool _startClientAfterLeaving;
+        private bool _startServerAfterLeaving;
 
         private void LeaveHostMigration()
         {
-            _leftDuringHostMigration = true;
+            _isLeavingHostMigration = true;
             CancelHostMigration();
+        }
+
+        private void FinishLeavingHostMigration()
+        {
+            _isLeavingHostMigration = false;
+            bool startServer = _startServerAfterLeaving;
+            bool startClient = _startClientAfterLeaving;
+            _startServerAfterLeaving = false;
+            _startClientAfterLeaving = false;
+
+            if (!isActiveAndEnabled)
+                return;
+            if (startServer)
+                StartServer();
+            if (startClient)
+                StartClient();
         }
 
         /// <summary>

@@ -1849,7 +1849,7 @@ namespace PurrNet
             if (serverState == ConnectionState.Connected)
                 flushedAny |= _serverModules.FlushImmediateRPCs();
 
-            if (clientState == ConnectionState.Connected)
+            if (clientState == ConnectionState.Connected && !isLoggingInToNewServer)
                 flushedAny |= _clientModules.FlushImmediateRPCs();
 
             if (flushedAny)
@@ -2177,7 +2177,13 @@ namespace PurrNet
             }
             if (!_transport)
                 PurrLogger.Throw<InvalidOperationException>("Transport is not set (null).");
-            
+
+            if (_isLeavingHostMigration)
+            {
+                _startServerAfterLeaving = true;
+                return;
+            }
+
             _lastSendTime = 0d;
             _transport.StartServer(this);
         }
@@ -2324,15 +2330,21 @@ namespace PurrNet
             if (!promoted)
             {
                 ClearHostMigrationRoster();
-                await AbortHostMigrationAsync();
-                _probingPromotionListen = false;
+                try
+                {
+                    await AbortHostMigrationAsync();
+                }
+                finally
+                {
+                    _probingPromotionListen = false;
+                    FinishLeavingHostMigration();
+                }
             }
         }
 
         private async System.Threading.Tasks.Task<bool> PromoteToServerAsync()
         {
             _preserveClientStateForHostMigration = false;
-            _leftDuringHostMigration = false;
             var run = new HostMigrationRun(nameof(PromoteToServer), Time.unscaledTimeAsDouble, _hostMigrationCancels);
 
             // The old session's players, while this client still sees them.
@@ -2375,6 +2387,9 @@ namespace PurrNet
 
             _serverModules.PostPromoteToServer();
 
+            if (_isLeavingHostMigration)
+                return false;
+
             _isCleaningClient = false;
             isPromotingToServer = false;
 
@@ -2415,7 +2430,7 @@ namespace PurrNet
 
             // The client modules are still the old session's (a promotion moves them only once it listens, a
             // transfer resets them only once it logs in), so they can wait for another attempt.
-            bool keepClient = keepClientStateOnFailedHostMigration && !_leftDuringHostMigration && _clientModules.hasModules;
+            bool keepClient = keepClientStateOnFailedHostMigration && !_isLeavingHostMigration && _clientModules.hasModules;
             if (keepClient)
                 _preserveClientStateForHostMigration = true;
 
@@ -2444,10 +2459,6 @@ namespace PurrNet
         }
 
         private const float TransferToNewServerConnectRetryIntervalSeconds = 2f;
-
-        // A connection that is still being made gets this long before it is started over. PurrTransport alone waits
-        // 8 seconds for a direct connection before it falls back to the relay.
-        private const float TransferToNewServerConnectTimeoutSeconds = 12f;
 
         /// <summary>
         /// Transfers the current connection to a new server. This operation is asynchronous
@@ -2487,14 +2498,20 @@ namespace PurrNet
             if (!transferred)
             {
                 _transferResetPending = false;
-                await AbortHostMigrationAsync();
+                try
+                {
+                    await AbortHostMigrationAsync();
+                }
+                finally
+                {
+                    FinishLeavingHostMigration();
+                }
             }
         }
 
         private async System.Threading.Tasks.Task<bool> TransferToNewServerAsync()
         {
             _preserveClientStateForHostMigration = false;
-            _leftDuringHostMigration = false;
             var run = new HostMigrationRun(nameof(TransferToNewServer), Time.unscaledTimeAsDouble, _hostMigrationCancels);
 
             StopClientRole();
@@ -2521,7 +2538,7 @@ namespace PurrNet
                     continue;
 
                 if (clientState == ConnectionState.Connecting &&
-                    Time.unscaledTimeAsDouble - connectStartedAt < TransferToNewServerConnectTimeoutSeconds)
+                    Time.unscaledTimeAsDouble - connectStartedAt < _transport.connectTimeoutSeconds)
                     continue;
 
                 _clientStopRequested = true;
@@ -2539,7 +2556,7 @@ namespace PurrNet
             }
 
             _clientModules.PostTransferToNewServer();
-            return true;
+            return !_isLeavingHostMigration;
         }
 
         private bool IsTransferredToNewServer()
@@ -2693,6 +2710,12 @@ namespace PurrNet
             if (!_transport)
                 PurrLogger.Throw<InvalidOperationException>("Transport is not set (null).");
 
+            if (_isLeavingHostMigration)
+            {
+                _startClientAfterLeaving = true;
+                return;
+            }
+
             if (_clientCoroutine != null)
             {
                 StopCoroutine(_clientCoroutine);
@@ -2840,6 +2863,7 @@ namespace PurrNet
         {
             if (isPromotingToServer)
                 LeaveHostMigration();
+            _startServerAfterLeaving = false;
             StopServerRole();
         }
 
@@ -2857,6 +2881,7 @@ namespace PurrNet
         {
             if (isPromotingToServer || isTranferingToNewServer)
                 LeaveHostMigration();
+            _startClientAfterLeaving = false;
             StopClientRole();
             RaiseClientStopRequested();
         }

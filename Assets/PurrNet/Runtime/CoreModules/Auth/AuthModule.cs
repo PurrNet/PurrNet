@@ -373,6 +373,10 @@ namespace PurrNet.Modules
             if (asServer)
                 return;
 
+            // A login that only took too long can still work the next time.
+            if (data.kind != DenialKind.Timeout)
+                _manager.MarkClientKicked();
+
             if (_authenticator)
             {
                 try
