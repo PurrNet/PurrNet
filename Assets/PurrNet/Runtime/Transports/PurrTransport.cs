@@ -119,7 +119,7 @@ namespace PurrNet.Transports
         /// PurrServices (Tools → PurrNet → PurrServices), the same project-wide setting every other
         /// PurrNet service uses: the Player Builds profile, or the Unity Editor override while it is
         /// enabled in the editor. Setting this property overrides it for this transport at runtime.
-        /// Empty means the anonymous development relay, which must not be used in production.
+        /// An unlinked profile uses the shared test relay. Link a project in Player Builds for free production relay.
         /// </summary>
         public string projectKey
         {
@@ -134,7 +134,7 @@ namespace PurrNet.Transports
         public string relayRoomName => string.IsNullOrEmpty(_relayRoomName) ? _roomName : _relayRoomName;
 
         /// <summary>
-        /// The project's relay budget (players and traffic, used and allowed) as the
+        /// The linked project's player count, relay traffic and any configured limits as the
         /// balancer last reported it when this transport opened or joined a room.
         /// Null on the anonymous relay and before the first answer. Also set when
         /// the balancer refuses a room for being over a cap.
@@ -148,7 +148,7 @@ namespace PurrNet.Transports
             var players = usage.players;
             var traffic = usage.traffic;
             if (traffic.allowedBytes > 0 && traffic.usedBytes >= traffic.allowedBytes * 0.8)
-                PurrLogger.LogError($"[PurrTransport] Relay traffic for {traffic.month} is at {usage}. Past the allowance, rooms and joins are refused until next month.");
+                PurrLogger.LogError($"[PurrTransport] Relay traffic is near the configured limit for {traffic.month}: {usage}. Check your project's relay usage in the dashboard.");
             else if (players.allowed > 0 && players.used >= players.allowed * 0.8)
                 PurrLogger.LogWarning($"[PurrTransport] Relay players near the project's limit: {usage}.");
         }

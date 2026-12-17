@@ -17,10 +17,9 @@ namespace PurrNet.Editor
         protected override string[] editorAttributesExcludedProperties => _editorAttributesExcludedProperties;
 
         private static readonly GUIContent _hostRelayLabel = new("Host relay", "This host's connection to the relay.");
-        private static readonly GUIContent _relayBudgetLabel = new("Relay budget",
-            "Players connected and traffic relayed this month across all of the linked project's rooms, " +
-            "against what the project's plan allows — as the balancer last reported it. " +
-            "Past a limit, new rooms and joins are refused.");
+        private static readonly GUIContent _relayUsageLabel = new("Relay usage",
+            "Connected players and this month's traffic across all rooms in the linked project, " +
+            "as last reported by the relay. PurrRelay is free in development and production.");
 
         private SerializedProperty _masterServer;
         private SerializedProperty _roomName;
@@ -280,7 +279,7 @@ namespace PurrNet.Editor
                 var overTraffic = usage.traffic.allowedBytes > 0 && usage.traffic.usedBytes >= usage.traffic.allowedBytes;
                 var previous = GUI.color;
                 if (overPlayers || overTraffic) GUI.color = new Color(1f, 0.6f, 0.4f);
-                EditorGUILayout.LabelField(_relayBudgetLabel, new GUIContent(usage.ToString()), EditorStyles.wordWrappedLabel);
+                EditorGUILayout.LabelField(_relayUsageLabel, new GUIContent(usage.ToString()), EditorStyles.wordWrappedLabel);
                 GUI.color = previous;
             }
 
