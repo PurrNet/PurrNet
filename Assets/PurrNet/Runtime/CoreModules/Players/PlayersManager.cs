@@ -35,6 +35,10 @@ namespace PurrNet.Modules
 
         public NetworkID? lastNidId { get; }
 
+        /// <summary>
+        /// SHA-256 of the player's reconnect cookie, or null when the rules don't share cookies. Never the cookie
+        /// itself: whoever has that can log in as the player.
+        /// </summary>
         public string cookie { get; }
 
         public PlayerJoinedEvent(PlayerID playerId, Connection connection, NetworkID? lastNid, string cookie)
@@ -115,6 +119,11 @@ namespace PurrNet.Modules
 
         private readonly Dictionary<string, PlayerID> _cookieToPlayerId = new Dictionary<string, PlayerID>();
         private readonly Dictionary<PlayerID, string> _playerIdToCookie = new Dictionary<PlayerID, string>();
+
+        // What a client knows about the other players' cookies. Once promoted it recognises them by these.
+        private readonly Dictionary<string, PlayerID> _cookieHashToPlayerId = new Dictionary<string, PlayerID>();
+        private readonly Dictionary<PlayerID, string> _playerIdToCookieHash = new Dictionary<PlayerID, string>();
+        private string _localCookie;
         private ulong _playerIdCounter;
 
         private readonly Dictionary<Connection, PlayerID>
@@ -456,6 +465,12 @@ namespace PurrNet.Modules
         {
             _isPromotingToServer = true;
             _promotedLocalPlayerId = localPlayerId;
+
+            // Its own client logs in to this server next, and keeps its id whether or not the rules share cookies.
+            if (localPlayerId.HasValue && !string.IsNullOrEmpty(_localCookie))
+                RememberCookieHash(localPlayerId.Value, HashCookie(_localCookie));
+            _localCookie = null;
+
             Disable(false);
             _asServer = true;
             Enable(true);
@@ -466,6 +481,10 @@ namespace PurrNet.Modules
 
         public void TransferToNewServer()
         {
+            // The new server sends its own.
+            _cookieHashToPlayerId.Clear();
+            _playerIdToCookieHash.Clear();
+            _localCookie = null;
             lastNid = null;
             localPlayerId = null;
             for (var i = _players.Count - 1; i >= 0; i--)
@@ -544,11 +563,42 @@ namespace PurrNet.Modules
 
         /// <summary>
         /// Try to get the cookie of a playerId.
-        /// Good for session management.
+        /// Good for session management. Only the server knows the cookies of other players.
         /// </summary>
         public bool TryGetCookie(PlayerID playerId, out string cookie)
         {
             return _playerIdToCookie.TryGetValue(playerId, out cookie);
+        }
+
+        private static string HashCookie(string cookie)
+        {
+            using var sha = System.Security.Cryptography.SHA256.Create();
+            return Convert.ToBase64String(sha.ComputeHash(System.Text.Encoding.UTF8.GetBytes(cookie)));
+        }
+
+        private void RememberCookieHash(PlayerID playerId, string hash)
+        {
+            _playerIdToCookieHash[playerId] = hash;
+            _cookieHashToPlayerId[hash] = playerId;
+        }
+
+        private bool TryGetPlayerOfCookie(string cookie, out PlayerID playerId)
+        {
+            if (cookie == null)
+            {
+                playerId = default;
+                return false;
+            }
+
+            if (_cookieToPlayerId.TryGetValue(cookie, out playerId))
+                return true;
+
+            if (_cookieHashToPlayerId.Count == 0 || !_cookieHashToPlayerId.TryGetValue(HashCookie(cookie), out playerId))
+                return false;
+
+            _cookieToPlayerId[cookie] = playerId;
+            _playerIdToCookie[playerId] = cookie;
+            return true;
         }
 
         private void OnClientAuthed(Connection conn, AuthenticationResponse data)
@@ -560,10 +610,10 @@ namespace PurrNet.Modules
             }
 
             if (!_isPromotingToServer && _connectionToPlayerId.TryGetValue(conn, out var registered) &&
-                (data.cookie == null || !_cookieToPlayerId.TryGetValue(data.cookie, out var claimed) || claimed != registered))
+                (!TryGetPlayerOfCookie(data.cookie, out var claimed) || claimed != registered))
                 return;
 
-            if (data.cookie == null || !_cookieToPlayerId.TryGetValue(data.cookie, out var playerId))
+            if (!TryGetPlayerOfCookie(data.cookie, out var playerId))
             {
                 playerId = new PlayerID(++_playerIdCounter, false);
 
@@ -617,10 +667,7 @@ namespace PurrNet.Modules
             if (RegisterPlayer(data.connection, data.playerId, out var isReconnect))
             {
                 if (data.cookie != null)
-                {
-                    _playerIdToCookie[data.playerId] = data.cookie;
-                    _cookieToPlayerId[data.cookie] = data.playerId;
-                }
+                    RememberCookieHash(data.playerId, data.cookie);
 
                 if (data.lastNidId.HasValue)
                     _lastNidId[data.playerId] = data.lastNidId.Value;
@@ -652,6 +699,7 @@ namespace PurrNet.Modules
         {
             if (!string.IsNullOrEmpty(data.cookie))
                 _authModule.SetClientConnectionCookie(data.cookie);
+            _localCookie = data.cookie;
 
             localPlayerId = data.playerId;
             lastNid = data.lastNidId;
@@ -671,8 +719,12 @@ namespace PurrNet.Modules
 
             if (_networkManager.networkRules && _networkManager.networkRules.ShouldSharePlayerCookiesWithPeers())
             {
-                if (_playerIdToCookie.TryGetValue(playerId, out var playerCookie))
-                    cookie = playerCookie;
+                if (!_playerIdToCookieHash.TryGetValue(playerId, out cookie) &&
+                    _playerIdToCookie.TryGetValue(playerId, out var playerCookie))
+                {
+                    cookie = HashCookie(playerCookie);
+                    RememberCookieHash(playerId, cookie);
+                }
 
                 if (_lastNidId.TryGetValue(playerId, out var lastNidId))
                     playerLastNid = lastNidId;
@@ -836,6 +888,13 @@ namespace PurrNet.Modules
         }
 
         readonly Dictionary<PlayerID, NetworkID> _lastNidId = new Dictionary<PlayerID, NetworkID>();
+
+        /// <summary>Raises a player's last id to one of its objects' ids. Never lowers it.</summary>
+        internal void RegisterKnownClientId(NetworkID nid)
+        {
+            if (!_lastNidId.TryGetValue(nid.scope, out var last) || last.id.value < nid.id.value)
+                _lastNidId[nid.scope] = nid;
+        }
 
         public void RegisterClientLastId(PlayerID player, NetworkID lastNidID)
         {

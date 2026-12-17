@@ -84,7 +84,10 @@ public class HostMigrationPromotedHostTests
             yield return null;
     }
 
-    NetworkManager CreateManager(string name, ushort port)
+    // LiveWithProcess is the default, but every manager here shares one process and so one cookie: only one client per
+    // test can use it.
+    NetworkManager CreateManager(string name, ushort port, CookieScope cookies = CookieScope.LiveWithProcess,
+        bool shareCookies = false)
     {
         var go = new GameObject(name);
         go.SetActive(false);
@@ -97,9 +100,12 @@ public class HostMigrationPromotedHostTests
         var manager = go.AddComponent<NetworkManager>();
         manager.startServerFlags = StartFlags.None;
         manager.startClientFlags = StartFlags.None;
+        manager.cookieScope = cookies;
 
         var rules = ScriptableObject.CreateInstance<NetworkRules>();
         _created.Add(rules);
+        if (shareCookies)
+            ShareCookies(rules);
         manager.SetNetworkRules(rules);
 
         var prefabs = ScriptableObject.CreateInstance<NetworkPrefabs>();
@@ -122,6 +128,15 @@ public class HostMigrationPromotedHostTests
             ?.GetSetMethod(true);
         Assert.That(setter, Is.Not.Null);
         setter.Invoke(null, new object[] { null });
+    }
+
+    static void ShareCookies(NetworkRules rules)
+    {
+        var field = typeof(NetworkRules).GetField("_hostMigrationRules", BindingFlags.Instance | BindingFlags.NonPublic);
+        Assert.That(field, Is.Not.Null);
+        var migration = (HostMigrationRules)field.GetValue(rules);
+        migration.sharePlayerCookiesWithPeers = true;
+        field.SetValue(rules, migration);
     }
 
     PromotedHostProbe SpawnOn(NetworkManager server)
@@ -216,13 +231,103 @@ public class HostMigrationPromotedHostTests
         yield return PromoteClientWithSpawnedObject();
         _carried.serverJoins.Clear();
 
-        var late = CreateManager("LateClient", SecondPort);
+        var late = CreateManager("LateClient", SecondPort, CookieScope.LiveWithConnection);
         late.StartClient();
         yield return WaitUntil(() => _carried.serverJoins.Count > 0);
         for (int i = 0; i < 10; i++)
             yield return null;
 
         Assert.That(_carried.serverJoins.Count, Is.EqualTo(1), "server join events for one joining player");
+    }
+
+    [UnityTest]
+    public IEnumerator PromotedHost_KeepsItsPlayerId_WithDefaultRules()
+    {
+        var first = CreateManager("FirstServer", FirstPort);
+        var other = CreateManager("OtherClient", FirstPort, CookieScope.LiveWithConnection);
+        var client = CreateManager("Client", FirstPort);
+
+        first.StartServer();
+        yield return WaitUntil(() => first.isServer);
+        other.StartClient();
+        yield return WaitUntil(() => other.isLocalPlayerReady);
+        client.StartClient();
+        yield return WaitUntil(() => client.isLocalPlayerReady);
+        Assert.That(client.isLocalPlayerReady, Is.True, "the client did not join");
+        var before = client.localPlayer;
+
+        ((UDPTransport)client.transport).serverPort = SecondPort;
+        client.PromoteToServer();
+        yield return WaitUntil(() => client.isHost && client.isLocalPlayerReady && !client.isPromotingToServer);
+
+        Assert.That(client.isHost && client.isLocalPlayerReady, Is.True, "the client was not promoted to host");
+        Assert.That(client.localPlayer, Is.EqualTo(before));
+    }
+
+    [UnityTest]
+    public IEnumerator SharedCookies_KeepAReturningPlayersId_WithoutRevealingTheCookie()
+    {
+        var first = CreateManager("FirstServer", FirstPort, shareCookies: true);
+        var victim = CreateManager("Victim", FirstPort, shareCookies: true);
+        var promoted = CreateManager("Promoted", FirstPort, CookieScope.LiveWithConnection, true);
+
+        first.StartServer();
+        yield return WaitUntil(() => first.isServer);
+        victim.StartClient();
+        yield return WaitUntil(() => victim.isLocalPlayerReady);
+        promoted.StartClient();
+        yield return WaitUntil(() => promoted.isLocalPlayerReady && promoted.playerCount == 2);
+        Assert.That(promoted.playerCount, Is.EqualTo(2), "the clients did not join");
+
+        var victimId = victim.localPlayer;
+        Assert.That(first.GetModule<PlayersManager>(true).TryGetCookie(victimId, out var cookie), Is.True);
+        promoted.GetModule<PlayersManager>(false).TryGetCookie(victimId, out var seenByPeer);
+        Assert.That(seenByPeer, Is.Not.EqualTo(cookie), "a peer can read the cookie that proves who another player is");
+
+        ((UDPTransport)promoted.transport).serverPort = SecondPort;
+        promoted.PromoteToServer();
+        yield return WaitUntil(() => promoted.isServer && !promoted.isPromotingToServer);
+
+        ((UDPTransport)victim.transport).serverPort = SecondPort;
+        victim.TransferToNewServer();
+        yield return WaitUntil(() => !victim.isTranferingToNewServer && victim.isLocalPlayerReady);
+        Assert.That(victim.isLocalPlayerReady, Is.True, "the player did not reach the promoted host");
+        Assert.That(victim.localPlayer, Is.EqualTo(victimId), "the returning player was not recognised");
+    }
+
+    [UnityTest]
+    public IEnumerator ReturningPlayer_ContinuesItsObjectIds()
+    {
+        var first = CreateManager("FirstServer", FirstPort, shareCookies: true);
+        var spawner = CreateManager("Spawner", FirstPort, shareCookies: true);
+        var promoted = CreateManager("Promoted", FirstPort, CookieScope.LiveWithConnection, true);
+
+        first.StartServer();
+        yield return WaitUntil(() => first.isServer);
+        spawner.StartClient();
+        yield return WaitUntil(() => spawner.isLocalPlayerReady);
+        promoted.StartClient();
+        yield return WaitUntil(() => promoted.isLocalPlayerReady && promoted.playerCount == 2);
+        Assert.That(promoted.playerCount, Is.EqualTo(2), "the clients did not join");
+
+        // Objects a client spawned after everybody joined, as the promoted client knows them.
+        var id = new NetworkID(7, spawner.localPlayer);
+        SpawnOn(first);
+        yield return WaitUntil(() => CopyOf(promoted));
+        Assert.That(CopyOf(promoted), Is.Not.Null, "the client never received the spawned object");
+        CopyOf(promoted).SetID(id);
+
+        ((UDPTransport)promoted.transport).serverPort = SecondPort;
+        promoted.PromoteToServer();
+        yield return WaitUntil(() => promoted.isServer && !promoted.isPromotingToServer);
+
+        NetworkID? continuesAfter = null;
+        ((UDPTransport)spawner.transport).serverPort = SecondPort;
+        spawner.GetModule<PlayersManager>(false).onNetworkIDReceived += last => continuesAfter = last;
+        spawner.TransferToNewServer();
+        yield return WaitUntil(() => !spawner.isTranferingToNewServer && spawner.isLocalPlayerReady);
+
+        Assert.That(continuesAfter, Is.EqualTo(id), "the player would hand out ids its objects already have");
     }
 
     [UnityTest]

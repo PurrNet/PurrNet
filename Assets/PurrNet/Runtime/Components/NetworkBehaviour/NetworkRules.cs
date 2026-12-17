@@ -13,7 +13,7 @@ namespace PurrNet
         [Tooltip("If enabled, new server will also start as client (server+client)")]
         [UsedImplicitly] public bool migrateAsHost;
 
-        [Tooltip("Unsafe: include player reconnect cookies in player snapshots so a promoted peer can preserve PlayerIDs.")]
+        [Tooltip("Send every client a hash of each player's reconnect cookie, so a promoted host recognises returning players and they keep their PlayerID.")]
         [UsedImplicitly] public bool sharePlayerCookiesWithPeers;
     }
 
