@@ -1,3 +1,10 @@
+# [1.27.0-beta.12](https://github.com/PurrNet/PurrNet/compare/v1.27.0-beta.11...v1.27.0-beta.12) (2026-12-17)
+
+
+### Bug Fixes
+
+* share PurrTransport Master Server across both hosting modes ([8c55472](https://github.com/PurrNet/PurrNet/commit/8c5547213ae46157f770a62242d23759efe5e582))
+
 # [1.27.0-beta.11](https://github.com/PurrNet/PurrNet/compare/v1.27.0-beta.10...v1.27.0-beta.11) (2026-12-17)
 
 
