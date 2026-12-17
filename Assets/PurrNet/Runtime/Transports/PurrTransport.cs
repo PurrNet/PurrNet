@@ -69,13 +69,13 @@ namespace PurrNet.Transports
             string.IsNullOrWhiteSpace(value) ? null : value.Length > 64 ? value.Substring(0, 64) : value;
 
         private enum HostingMode { PlayerHosted = 0, Consensus = 1 }
-#if PURRNET_SIMULATION
+#if PURRNET_CHEETAH || PURRNET_SIMULATION
         private const HostingMode NewHostingMode = HostingMode.Consensus;
 #else
         private const HostingMode NewHostingMode = HostingMode.PlayerHosted;
 #endif
         // Leave the serialized default at zero. Old scenes and prefabs with no
-        // _hostingMode must deserialize as Player Hosted, even with Simulation.
+        // _hostingMode must deserialize as Player Hosted, even with Cheetah.
         [SerializeField, HideInInspector] private HostingMode _hostingMode;
         [NonSerialized] private bool _hasHostingMode;
 

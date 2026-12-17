@@ -64,7 +64,7 @@ namespace PurrNet
             return true;
         }
 
-#if PURRNET_SIMULATION
+#if PURRNET_CHEETAH || PURRNET_SIMULATION
         private static bool HasSimulation => true;
 #else
         private static bool HasSimulation => false;
@@ -74,7 +74,7 @@ namespace PurrNet
         {
             if (!HasSimulation)
             {
-                PurrLogger.LogError("Install PurrNet Simulation to use Consensus or switch PurrTransport to Player Hosted.");
+                PurrLogger.LogError("Install PurrNet Cheetah to use Consensus or switch PurrTransport to Player Hosted.");
                 return;
             }
             if (!_ready) Awake();
@@ -122,9 +122,14 @@ namespace PurrNet
             if (_claimed || !CurrentConsensus(serial)) yield break;
             bool routed = _consensusRoute.balancer != null;
             EndConsensus(serial, DisconnectReason.ConnectionFailed);
+#if PURRNET_SIMULATION && !PURRNET_CHEETAH
+            const string package = "PurrNet Simulation";
+#else
+            const string package = "PurrNet Cheetah";
+#endif
             PurrLogger.LogError(routed
-                ? "No simulation started. Enable PurrRunner and update PurrNet Simulation to a version with hosted consensus support."
-                : "No simulation started. Use a scene with an active PurrRunner and a version of PurrNet Simulation that supports Consensus.");
+                ? "No simulation started. Enable PurrRunner and update " + package + " to a version with hosted consensus support."
+                : "No simulation started. Use a scene with an active PurrRunner and a version of " + package + " that supports Consensus.");
         }
 
         static bool ValidRoomName(string room)

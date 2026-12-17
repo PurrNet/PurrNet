@@ -29,6 +29,11 @@
     "defineConstraints": [],
     "versionDefines": [
         {
+            "name": "dev.purrnet.cheetah",
+            "expression": "",
+            "define": "PURRNET_CHEETAH"
+        },
+        {
             "name": "dev.purrnet.simulation",
             "expression": "",
             "define": "PURRNET_SIMULATION"

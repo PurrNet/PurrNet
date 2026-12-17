@@ -1,5 +1,5 @@
 using System;
-#if PURRNET_SIMULATION
+#if PURRNET_CHEETAH || PURRNET_SIMULATION
 using System.Reflection;
 using System.Threading.Tasks;
 #endif
@@ -37,12 +37,16 @@ namespace PurrNet.Editor
         private bool _showDirectConnectionSettings;
         private SerializedProperty _networkSimulation;
 
-#if PURRNET_SIMULATION
-        // Simulation references PurrNet. Resolve its optional Editor-only reader
+#if PURRNET_CHEETAH || PURRNET_SIMULATION
+        // Cheetah references PurrNet. Resolve its optional Editor-only reader
         // once here so older packages and installations without it still work.
+#if PURRNET_CHEETAH
+        private const string RegistrationType = "PurrNet.Cheetah.Unity.PurrConsensusRegistration, PurrNet.Cheetah.Runtime";
+#else
+        private const string RegistrationType = "PurrNet.Simulation.Unity.PurrConsensusRegistration, PurrNet.Simulation.Runtime";
+#endif
         private delegate Task<(bool? enabled, string url, string message)> ReadReplay(string project);
-        private static readonly ReadReplay _readReplay = Type
-            .GetType("PurrNet.Simulation.Unity.PurrConsensusRegistration, PurrNet.Simulation.Runtime")
+        private static readonly ReadReplay _readReplay = Type.GetType(RegistrationType)
             ?.GetMethod("ReadReplay", BindingFlags.Static | BindingFlags.NonPublic)
             ?.CreateDelegate(typeof(ReadReplay)) as ReadReplay;
 
@@ -202,7 +206,7 @@ namespace PurrNet.Editor
 
             var transport = (PurrTransport)target;
 
-#if PURRNET_SIMULATION
+#if PURRNET_CHEETAH || PURRNET_SIMULATION
             var wasConsensus = _hostingMode.intValue != 0;
             using (new EditorGUI.DisabledScope(EditorApplication.isPlayingOrWillChangePlaymode))
                 EditorGUILayout.PropertyField(_hostingMode);
@@ -229,7 +233,7 @@ namespace PurrNet.Editor
 #else
             if (_hostingMode.intValue != 0)
             {
-                EditorGUILayout.HelpBox("This room requires PurrNet Simulation. Install it or switch to Player Hosted.", MessageType.Error);
+                EditorGUILayout.HelpBox("This room requires PurrNet Cheetah. Install it or switch to Player Hosted.", MessageType.Error);
                 if (GUILayout.Button("Switch to Player Hosted"))
                 {
                     _hostingMode.intValue = 0;
