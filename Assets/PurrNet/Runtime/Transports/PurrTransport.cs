@@ -816,6 +816,10 @@ namespace PurrNet.Transports
         /// </summary>
         private float P2PResolveTimeout => Mathf.Max(1f, _natResolveTimeout);
 
+        // Joining the relay comes first, then the direct connection, then the relay after all.
+        internal override float connectTimeoutSeconds =>
+            base.connectTimeoutSeconds + (attemptDirectConnection ? P2PResolveTimeout : 0f);
+
         /// <summary>NAT punching is only relevant on the (non-pipe) UDP transport.</summary>
         private bool clientNatEnabled => _isUsingUDP && !_isPipeMode && _udpClient?.NatPunchEnabled == true;
         private bool serverNatEnabled => _isUsingUDP && !_isPipeMode && _udpServer?.NatPunchEnabled == true;
@@ -978,6 +982,7 @@ namespace PurrNet.Transports
         public bool clientUsesWebRtc => _client?.isWebRtc == true;
         private HostJoinInfo _hostJoinInfo;
         private string _hostJoinKey;
+        private int _listenAttempts;
         private string hostJoinKey => $"{_host}|{_roomName}|{projectKey}";
         readonly TcpConfig _tcpConfig = new(noDelay: true, sendTimeout: 0, receiveTimeout: 0);
 
@@ -1443,6 +1448,7 @@ namespace PurrNet.Transports
 
             // StopListening cancels this: an attempt that finishes after that must not touch the one that replaced it.
             var token = new CancellationTokenSource();
+            var attempt = ++_listenAttempts;
             try
             {
                 if (listenerState != ConnectionState.Disconnected)
@@ -1489,10 +1495,21 @@ namespace PurrNet.Transports
 
                         if (!roomExists)
                         {
+                            var joinKey = hostJoinKey;
                             var joinInfo = await PurrTransportUtils.Alloc(_masterServer, _region, _roomName, token, projectKey);
-                            // Stopped but not replaced: remember the room, so the next attempt reuses it.
-                            if (token.IsCancellationRequested && listenerState != ConnectionState.Disconnected)
+                            if (token.IsCancellationRequested)
+                            {
+                                // Stopped but not replaced: remember the room, so the next attempt reuses it.
+                                if (attempt == _listenAttempts && joinKey == hostJoinKey)
+                                {
+                                    _hostJoinInfo = joinInfo;
+                                    _hostJoinKey = joinKey;
+                                    if (clientState == ConnectionState.Disconnected)
+                                        _migrationGeneration = joinInfo.hasMigrationGeneration ? joinInfo.migrationGeneration : null;
+                                }
                                 return;
+                            }
+
                             _hostJoinInfo = joinInfo;
                             _migrationGeneration = _hostJoinInfo.hasMigrationGeneration
                                 ? _hostJoinInfo.migrationGeneration
