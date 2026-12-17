@@ -75,18 +75,16 @@ namespace PurrNet.Editor
                 var name = PurrServicesProjectLink.projectName ?? PurrServicesProjectLink.projectId;
                 var where = editorProfile ? "Editor" : "Editor & builds";
                 var buildName = PurrServicesProjectLink.buildProjectName ?? PurrServicesProjectLink.buildProjectId;
-                var tooltip = (relayFree
-                                  ? "Relay rooms belong to this PurrNet project: free with unlimited players (fair use), "
-                                  : "Relay rooms belong to this PurrNet project: metered, ") +
-                              "isolated from every other project, and shown live on its dashboard.";
+                var tooltip = "PurrRelay is free in development and production. " +
+                              (relayFree ? "Players and relay traffic are unlimited under fair use. " : "") +
+                              "Rooms are isolated to this project and shown live on its dashboard.";
                 if (editorProfile)
                     tooltip += PurrServicesProjectLink.isBuildLinked
                         ? $" Builds use \"{buildName}\"."
-                        : " Builds have no project linked yet.";
+                        : " Link a project in Player Builds before shipping.";
                 ProjectRow(new GUIContent("Project", tooltip), $"{name}  ({where})");
                 return;
             }
-
             else if (editorProfile && PurrServicesProjectLink.isBuildLinked)
             {
                 var buildName = PurrServicesProjectLink.buildProjectName ?? PurrServicesProjectLink.buildProjectId;
@@ -96,11 +94,13 @@ namespace PurrNet.Editor
                     $"Test relay (Editor)  ·  builds: {buildName}");
                 return;
             }
-
-            else EditorGUILayout.HelpBox(relayFree
-                    ? "Limited mode: test relay only, not for production. Link a free project to ship (unlimited players, fair use)."
-                    : "Limited mode: test relay only, not for production. Link a free PurrNet project before you ship.",
-                MessageType.Warning);
+            else
+            {
+                EditorGUILayout.HelpBox(
+                    "This profile uses the shared test relay. Link a free project in Player Builds for production." +
+                    (relayFree ? " Players and relay traffic are unlimited under fair use." : ""),
+                    MessageType.Info);
+            }
 
             var installed = PurrPackageQuickInstall.IsInstalled(PackageName);
             var playing = EditorApplication.isPlayingOrWillChangePlaymode;

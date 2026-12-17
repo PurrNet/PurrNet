@@ -1,3 +1,24 @@
+# [1.27.0-beta.5](https://github.com/PurrNet/PurrNet/compare/v1.27.0-beta.4...v1.27.0-beta.5) (2026-12-17)
+
+
+### Bug Fixes
+
+* a client that moves to a new server reports the scene its NetworkManager started in ([#359](https://github.com/PurrNet/PurrNet/issues/359)) ([9cfaeee](https://github.com/PurrNet/PurrNet/commit/9cfaeee50a99f586e0a115be1385a59060be5bee))
+
+# [1.27.0-beta.4](https://github.com/PurrNet/PurrNet/compare/v1.27.0-beta.3...v1.27.0-beta.4) (2026-12-17)
+
+
+### Bug Fixes
+
+* **editor:** correct production relay guidance and clarify Unity scene setup ([a749ae6](https://github.com/PurrNet/PurrNet/commit/a749ae6ba36d0441b62bdbd83d3048e32df86f79))
+
+# [1.27.0-beta.3](https://github.com/PurrNet/PurrNet/compare/v1.27.0-beta.2...v1.27.0-beta.3) (2026-12-16)
+
+
+### Bug Fixes
+
+* stop retrying occupied relay rooms ([71e1499](https://github.com/PurrNet/PurrNet/commit/71e14990b417c327c17045cf195e5ec27927d2e2))
+
 # [1.27.0-beta.2](https://github.com/PurrNet/PurrNet/compare/v1.27.0-beta.1...v1.27.0-beta.2) (2026-12-14)
 
 
