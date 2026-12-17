@@ -27,6 +27,7 @@ var classPurrNet_1_1Transports_1_1PurrTransport =
     [ "hostRelayRoundTripTime", "classPurrNet_1_1Transports_1_1PurrTransport.html#a83744f36d9067b63a463048692a16994", null ],
     [ "hostUsesWebRtc", "classPurrNet_1_1Transports_1_1PurrTransport.html#a0e02385dd506d2bd419bb8c1d065f4b8", null ],
     [ "isPipeMode", "classPurrNet_1_1Transports_1_1PurrTransport.html#a32a2176f19116026af7b26ae5ac960e6", null ],
+    [ "masterServer", "classPurrNet_1_1Transports_1_1PurrTransport.html#ab670c85af645d6e191f438960342aaa2", null ],
     [ "measuresRoundTripTime", "classPurrNet_1_1Transports_1_1PurrTransport.html#a2ea946d54c8b9d389029e5f61b9c1cd0", null ],
     [ "migrationGeneration", "classPurrNet_1_1Transports_1_1PurrTransport.html#a3c2a3240f6e662adc6c57631395073a8", null ],
     [ "p2pConnectionCount", "classPurrNet_1_1Transports_1_1PurrTransport.html#ab6765727ea69bff54704c3bd7c4e3233", null ],

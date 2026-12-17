@@ -1,5 +1,7 @@
 var NAVTREEINDEX9 =
 {
+"structPurrNet_1_1RigidbodyStateData.html#afc3c8db195065af4d0b22f193b2016a7":[0,0,0,135,2],
+"structPurrNet_1_1RigidbodyTeleportData.html":[1,0,0,136],
 "structPurrNet_1_1RigidbodyTeleportData.html":[0,0,0,136],
 "structPurrNet_1_1RpcRules.html":[1,0,0,144],
 "structPurrNet_1_1RpcRules.html":[0,0,0,144],
