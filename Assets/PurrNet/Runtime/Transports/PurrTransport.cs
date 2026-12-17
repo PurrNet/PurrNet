@@ -1440,6 +1440,9 @@ namespace PurrNet.Transports
                 PurrLogger.LogError("Consensus has no server. Create the room with NetworkManager.StartHost().");
                 return;
             }
+
+            // StopListening cancels this: an attempt that finishes after that must not touch the one that replaced it.
+            var token = new CancellationTokenSource();
             try
             {
                 if (listenerState != ConnectionState.Disconnected)
@@ -1456,7 +1459,6 @@ namespace PurrNet.Transports
 
                 try
                 {
-                    var token = new CancellationTokenSource();
                     AddCancellation(token, true);
 
                     if (_hasPreparedHostMigration)
@@ -1474,17 +1476,24 @@ namespace PurrNet.Transports
                         if (!hasRegionAndHost)
                         {
                             var relayServer = await PurrTransportUtils.GetRelayServerAsync(_masterServer, token);
+                            if (token.IsCancellationRequested)
+                                return;
                             _region = relayServer.region;
                             _host = relayServer.host;
                         }
 
+                        bool roomExists = _hostJoinKey == hostJoinKey &&
+                                          await PurrTransportUtils.RoomExistsAsync(_masterServer, _roomName, projectKey);
                         if (token.IsCancellationRequested)
                             return;
 
-                        if (_hostJoinKey != hostJoinKey ||
-                            !await PurrTransportUtils.RoomExistsAsync(_masterServer, _roomName, projectKey))
+                        if (!roomExists)
                         {
-                            _hostJoinInfo = await PurrTransportUtils.Alloc(_masterServer, _region, _roomName, token, projectKey);
+                            var joinInfo = await PurrTransportUtils.Alloc(_masterServer, _region, _roomName, token, projectKey);
+                            // Stopped but not replaced: remember the room, so the next attempt reuses it.
+                            if (token.IsCancellationRequested && listenerState != ConnectionState.Disconnected)
+                                return;
+                            _hostJoinInfo = joinInfo;
                             _migrationGeneration = _hostJoinInfo.hasMigrationGeneration
                                 ? _hostJoinInfo.migrationGeneration
                                 : null;
@@ -1506,6 +1515,8 @@ namespace PurrNet.Transports
                         _udpServer.NatPunchEnabled = attemptDirectConnection;
                         _udpServer.StartInManualMode(0);
                         var addresses = await Dns.GetHostAddressesAsync(_host);
+                        if (token.IsCancellationRequested)
+                            return;
                         var ipv4 = addresses.FirstOrDefault(ip => ip.AddressFamily == AddressFamily.InterNetwork)
                                    ?? IPAddress.Any;
                         _relayUdpEndPoint = new IPEndPoint(ipv4, _hostJoinInfo.udpPortV2);
@@ -1527,6 +1538,9 @@ namespace PurrNet.Transports
                     }
                 }
                 catch (OperationCanceledException)
+                {
+                }
+                catch (Exception) when (token.IsCancellationRequested)
                 {
                 }
                 catch (RelayRefusedException e)
@@ -1640,14 +1654,16 @@ namespace PurrNet.Transports
                 PurrLogger.LogError("Join a consensus room through NetworkManager.StartClient().");
                 return;
             }
+
+            // Disconnect cancels this: an attempt that finishes after that must not touch the one that replaced it.
+            var token = new CancellationTokenSource();
             try
             {
                 if (clientState != ConnectionState.Disconnected)
                     Disconnect();
 
+                AddCancellation(token, false);
                 clientState = ConnectionState.Connecting;
-
-                var token = new CancellationTokenSource();
 
                 while (listenerState == ConnectionState.Connecting)
                     await UnityLatestUpdate.Yield();
@@ -1661,15 +1677,14 @@ namespace PurrNet.Transports
                 _client.onDisconnect += OnClientDisconnected;
                 _client.onError += OnError;
 
-                AddCancellation(token, false);
+                var joinInfo = await PurrTransportUtils.Join(_masterServer, _roomName, token, projectKey);
+                if (token.IsCancellationRequested)
+                    return;
 
-                _clientJoinInfo = await PurrTransportUtils.Join(_masterServer, _roomName, token, projectKey);
+                _clientJoinInfo = joinInfo;
                 _migrationGeneration = _clientJoinInfo.hasMigrationGeneration ? _clientJoinInfo.migrationGeneration : null;
                 _relayRoomName = RelayNameOf(_clientJoinInfo.roomName, _roomName);
                 NoteRelayUsage(_clientJoinInfo.usage);
-
-                if (token.IsCancellationRequested)
-                    return;
 
                 if (Application.platform != RuntimePlatform.WebGLPlayer)
                 {
@@ -1678,6 +1693,9 @@ namespace PurrNet.Transports
                     _udpClient.StartInManualMode(0);
 
                     var addresses = await Dns.GetHostAddressesAsync(_clientJoinInfo.host);
+                    if (token.IsCancellationRequested)
+                        return;
+
                     var ipv4 = addresses.FirstOrDefault(ipArd => ipArd.AddressFamily == AddressFamily.InterNetwork)
                                ?? IPAddress.Any;
 
@@ -1696,6 +1714,9 @@ namespace PurrNet.Transports
 
                     _client.Connect(builder.Uri, _clientJoinInfo.webRtcUrl);
                 }
+            }
+            catch (Exception) when (token.IsCancellationRequested)
+            {
             }
             catch (OperationCanceledException)
             {
