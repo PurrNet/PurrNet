@@ -280,10 +280,10 @@ void&#160;</td><td class="memItemRight" valign="bottom"><b>StartHost</b> ()</td>
 <tr class="memdesc:a46e83d000039b0a8812f70f1488707f6"><td class="mdescLeft">&#160;</td><td class="mdescRight">Tries to get the module of the given type.   <a href="classPurrNet_1_1NetworkManager.html#a46e83d000039b0a8812f70f1488707f6">More...</a><br /></td></tr>
 <tr class="separator:a46e83d000039b0a8812f70f1488707f6"><td class="memSeparator" colspan="2">&#160;</td></tr>
 <tr class="memitem:a7a05daf2910e5ae7ecfe98a26fa7110c"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="classPurrNet_1_1NetworkManager.html#a7a05daf2910e5ae7ecfe98a26fa7110c">StopServer</a> ()</td></tr>
-<tr class="memdesc:a7a05daf2910e5ae7ecfe98a26fa7110c"><td class="mdescLeft">&#160;</td><td class="mdescRight">Stops the server. This will stop the transport server.   <a href="classPurrNet_1_1NetworkManager.html#a7a05daf2910e5ae7ecfe98a26fa7110c">More...</a><br /></td></tr>
+<tr class="memdesc:a7a05daf2910e5ae7ecfe98a26fa7110c"><td class="mdescLeft">&#160;</td><td class="mdescRight">Stops the server. This will stop the transport server. A promotion to server that is still running is cancelled.   <a href="classPurrNet_1_1NetworkManager.html#a7a05daf2910e5ae7ecfe98a26fa7110c">More...</a><br /></td></tr>
 <tr class="separator:a7a05daf2910e5ae7ecfe98a26fa7110c"><td class="memSeparator" colspan="2">&#160;</td></tr>
 <tr class="memitem:ad7996587594c52ce02b0f490cafc0669"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="classPurrNet_1_1NetworkManager.html#ad7996587594c52ce02b0f490cafc0669">StopClient</a> ()</td></tr>
-<tr class="memdesc:ad7996587594c52ce02b0f490cafc0669"><td class="mdescLeft">&#160;</td><td class="mdescRight">Stops the client. This will stop the transport client.   <a href="classPurrNet_1_1NetworkManager.html#ad7996587594c52ce02b0f490cafc0669">More...</a><br /></td></tr>
+<tr class="memdesc:ad7996587594c52ce02b0f490cafc0669"><td class="mdescLeft">&#160;</td><td class="mdescRight">Stops the client. This will stop the transport client. A promotion or transfer to a new server that is still running is cancelled.   <a href="classPurrNet_1_1NetworkManager.html#ad7996587594c52ce02b0f490cafc0669">More...</a><br /></td></tr>
 <tr class="separator:ad7996587594c52ce02b0f490cafc0669"><td class="memSeparator" colspan="2">&#160;</td></tr>
 <tr class="memitem:aaae9efdb89babe33d95cbe4ad4f6f913"><td class="memItemLeft" align="right" valign="top"><a id="aaae9efdb89babe33d95cbe4ad4f6f913" name="aaae9efdb89babe33d95cbe4ad4f6f913"></a>
 void&#160;</td><td class="memItemRight" valign="bottom"><b>ResetOriginalScene</b> (Scene activeScene)</td></tr>
@@ -561,7 +561,7 @@ float&#160;</td><td class="memItemRight" valign="bottom"><b>hostMigrationTimeout
 <tr class="separator:a820a53874cce6b4b3bf3e07cd4cb24a7"><td class="memSeparator" colspan="2">&#160;</td></tr>
 <tr class="memitem:af696e98597fe4c7268c601e6b89a82cd"><td class="memItemLeft" align="right" valign="top"><a id="af696e98597fe4c7268c601e6b89a82cd" name="af696e98597fe4c7268c601e6b89a82cd"></a>
 bool&#160;</td><td class="memItemRight" valign="bottom"><b>keepClientStateOnFailedHostMigration</b><code> [get, set]</code></td></tr>
-<tr class="memdesc:af696e98597fe4c7268c601e6b89a82cd"><td class="mdescLeft">&#160;</td><td class="mdescRight">When true, a PromoteToServer or TransferToNewServer that gives up (time limit, CancelHostMigration, or an error) keeps the client state preserved as if <a class="el" href="classPurrNet_1_1NetworkManager.html#a0adbbe233c319c0198849edadedf3b29" title="Keeps the current client modules alive while an external host migration system prepares transport sta...">PreserveClientStateForHostMigration</a> had been called again, so another attempt can start from the same world. Call <a class="el" href="classPurrNet_1_1NetworkManager.html#a861564130a928f1adaaacabcf232fa58" title="Releases a pending host migration preservation request when migration preparation fails.">ReleaseClientStateForHostMigration</a> to give up for good. False, the default, cleans the client up after a failed attempt.  <br /></td></tr>
+<tr class="memdesc:af696e98597fe4c7268c601e6b89a82cd"><td class="mdescLeft">&#160;</td><td class="mdescRight">When true, a PromoteToServer or TransferToNewServer that gives up (time limit, CancelHostMigration, or an error) keeps the client state preserved as if <a class="el" href="classPurrNet_1_1NetworkManager.html#a0adbbe233c319c0198849edadedf3b29" title="Keeps the current client modules alive while an external host migration system prepares transport sta...">PreserveClientStateForHostMigration</a> had been called again, so another attempt can start from the same world. StopClient never keeps it. Call <a class="el" href="classPurrNet_1_1NetworkManager.html#a861564130a928f1adaaacabcf232fa58" title="Releases a pending host migration preservation request when migration preparation fails.">ReleaseClientStateForHostMigration</a> to give up for good. False, the default, cleans the client up after a failed attempt.  <br /></td></tr>
 <tr class="separator:af696e98597fe4c7268c601e6b89a82cd"><td class="memSeparator" colspan="2">&#160;</td></tr>
 <tr class="memitem:ae1c8e0de609a0b6d6f78cb91ca341845"><td class="memItemLeft" align="right" valign="top"><a id="ae1c8e0de609a0b6d6f78cb91ca341845" name="ae1c8e0de609a0b6d6f78cb91ca341845"></a>
 bool&#160;</td><td class="memItemRight" valign="bottom"><b>isClientStatePreservedForHostMigration</b><code> [get]</code></td></tr>
@@ -691,6 +691,10 @@ OnPlayerSceneEvent&#160;</td><td class="memItemRight" valign="bottom"><b>onPlaye
 Action&lt; <a class="el" href="structPurrNet_1_1ClientDisconnectInfo.html">ClientDisconnectInfo</a> &gt;&#160;</td><td class="memItemRight" valign="bottom"><b>onClientDisconnected</b></td></tr>
 <tr class="memdesc:ac3752f42db28211315c427a31ae2b324"><td class="mdescLeft">&#160;</td><td class="mdescRight">Fires when the client connection ends, with whether this process asked for it. A lost host shows up here with <a class="el" href="structPurrNet_1_1ClientDisconnectInfo.html#a3dcc36b1dec762f8b669a27f13959760" title="True when this process asked for the disconnect (StopClient, or a promotion or transfer that restarte...">ClientDisconnectInfo.wasLocalRequest</a> false.  <br /></td></tr>
 <tr class="separator:ac3752f42db28211315c427a31ae2b324"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:ac7af63a46a48d7a3a6902f0a702ac4aa"><td class="memItemLeft" align="right" valign="top"><a id="ac7af63a46a48d7a3a6902f0a702ac4aa" name="ac7af63a46a48d7a3a6902f0a702ac4aa"></a>
+Action&#160;</td><td class="memItemRight" valign="bottom"><b>onClientStopRequested</b></td></tr>
+<tr class="memdesc:ac7af63a46a48d7a3a6902f0a702ac4aa"><td class="mdescLeft">&#160;</td><td class="mdescRight">Fires when something calls <a class="el" href="classPurrNet_1_1NetworkManager.html#ad7996587594c52ce02b0f490cafc0669" title="Stops the client. This will stop the transport client. A promotion or transfer to a new server that i...">StopClient</a>, also when the client is not connected at that moment, or <a class="el" href="classPurrNet_1_1NetworkManager.html#a7a05daf2910e5ae7ecfe98a26fa7110c" title="Stops the server. This will stop the transport server. A promotion to server that is still running is...">StopServer</a> during a promotion, when this peer is between the two roles. The stops <a class="el" href="namespacePurrNet.html">PurrNet</a> makes itself during a promotion or transfer do not raise it, so a host migration system can tell that the player is leaving.  <br /></td></tr>
+<tr class="separator:ac7af63a46a48d7a3a6902f0a702ac4aa"><td class="memSeparator" colspan="2">&#160;</td></tr>
 <tr class="memitem:a64f99b50b498ccb894be892d2b18a0dd"><td class="memItemLeft" align="right" valign="top"><a id="a64f99b50b498ccb894be892d2b18a0dd" name="a64f99b50b498ccb894be892d2b18a0dd"></a>
 Action&lt; <a class="el" href="structPurrNet_1_1PlayerID.html">PlayerID</a> &gt;&#160;</td><td class="memItemRight" valign="bottom"><b>onHostMigrationPlayerReturned</b></td></tr>
 <tr class="memdesc:a64f99b50b498ccb894be892d2b18a0dd"><td class="mdescLeft">&#160;</td><td class="mdescRight">On a promoted host: a player from the old session reconnected. Fires after the player joined event.  <br /></td></tr>
@@ -1609,7 +1613,7 @@ Action&#160;</td><td class="memItemRight" valign="bottom"><b>onHostMigrationRost
       </table>
 </div><div class="memdoc">
 
-<p>Stops the client. This will stop the transport client.  </p>
+<p>Stops the client. This will stop the transport client. A promotion or transfer to a new server that is still running is cancelled.  </p>
 
 <p>Implements <a class="el" href="interfacePurrNet_1_1INetworkManager.html">PurrNet.INetworkManager</a>.</p>
 
@@ -1630,7 +1634,7 @@ Action&#160;</td><td class="memItemRight" valign="bottom"><b>onHostMigrationRost
       </table>
 </div><div class="memdoc">
 
-<p>Stops the server. This will stop the transport server.  </p>
+<p>Stops the server. This will stop the transport server. A promotion to server that is still running is cancelled.  </p>
 
 <p>Implements <a class="el" href="interfacePurrNet_1_1INetworkManager.html">PurrNet.INetworkManager</a>.</p>
 

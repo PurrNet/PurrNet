@@ -90,6 +90,7 @@ var classPurrNet_1_1NetworkManager =
     [ "onAuthenticationDenied", "classPurrNet_1_1NetworkManager.html#ac5ba99b81878417201372cdb0a0d77f3", null ],
     [ "onClientConnectionState", "classPurrNet_1_1NetworkManager.html#af107336749b67361d07c646814c9771b", null ],
     [ "onClientDisconnected", "classPurrNet_1_1NetworkManager.html#ac3752f42db28211315c427a31ae2b324", null ],
+    [ "onClientStopRequested", "classPurrNet_1_1NetworkManager.html#ac7af63a46a48d7a3a6902f0a702ac4aa", null ],
     [ "onHostMigrationPlayerDeparted", "classPurrNet_1_1NetworkManager.html#af25dd77a3c4371df0ded691ad7797029", null ],
     [ "onHostMigrationPlayerReturned", "classPurrNet_1_1NetworkManager.html#a64f99b50b498ccb894be892d2b18a0dd", null ],
     [ "onHostMigrationRosterSettled", "classPurrNet_1_1NetworkManager.html#a0f92795099d54bf528e0115781e691a7", null ],

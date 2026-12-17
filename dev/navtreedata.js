@@ -53,13 +53,13 @@ var NAVTREEINDEX =
 "annotated.html",
 "classPurrNet_1_1Modules_1_1ScenesModule.html#a0144c044e02436d430c05efc17c38077",
 "classPurrNet_1_1NetworkIdentity.html#aa1dae575cde048991adc141041344a55",
-"classPurrNet_1_1NetworkManager.html#ace94ac8928f516139b4b8da3745c9860",
-"classPurrNet_1_1NetworkTransformSyncStrategy.html#a66e8c27191a9cb3c06d129cab9a3a46c",
-"classPurrNet_1_1StateMachine_1_1StateNode.html#aaa9e650ffdb8ecc105c0da4c6fea65a9",
-"classPurrNet_1_1Transports_1_1PurrTransport.html#a07a04f4efbc439f56648f7d5af2fddce",
-"interfacePurrNet_1_1INetworkTransform.html#acf3b7e6ef5da0cd6f50898c554617301",
-"structPurrNet_1_1Modules_1_1PoolPair.html#a09db2dc0d9849e98fe479272e153b8a3",
-"structPurrNet_1_1RpcRules.html"
+"classPurrNet_1_1NetworkManager.html#ace75df41406c5836c6b5714417411c88",
+"classPurrNet_1_1NetworkTransformSyncStrategy.html#a5b06392360e0929a24f8ebf0c38b48df",
+"classPurrNet_1_1StateMachine_1_1StateNode.html#aaa3e4ad06e596f8c7cf61a5492cbb151",
+"classPurrNet_1_1Transports_1_1PurrTransport.html",
+"interfacePurrNet_1_1INetworkTransform.html#aa5130a3bbf63a6b9dddc799376312a64",
+"structPurrNet_1_1Modules_1_1PoolPair.html",
+"structPurrNet_1_1RigidbodyTeleportData.html"
 ];
 
 var SYNCONMSG = 'click to disable panel synchronisation';
