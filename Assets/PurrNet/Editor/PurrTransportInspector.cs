@@ -15,7 +15,7 @@ namespace PurrNet.Editor
         private static readonly string[] _editorAttributesExcludedProperties =
         {
             "_masterServer", "_roomName", "_region", "_host", "_timeoutInSeconds", "_useNat",
-            "_natResolveTimeout", "_webRtcStunServer", "_networkSimulation", "_hostingMode", "_consensusUrl"
+            "_natResolveTimeout", "_webRtcStunServer", "_networkSimulation", "_hostingMode"
         };
 
         protected override string[] editorAttributesExcludedProperties => _editorAttributesExcludedProperties;
@@ -25,7 +25,10 @@ namespace PurrNet.Editor
             "Connected players and this month's traffic across all rooms in the linked project, " +
             "as last reported by the relay. PurrRelay is free in development and production.");
 
+        private static readonly GUIContent _masterServerLabel = new("Master Server",
+            "The balancer URL for both hosting modes. For local Consensus, enter http://127.0.0.1:<port>/.");
         private SerializedProperty _masterServer;
+        private bool _showAdvanced;
         private SerializedProperty _hostingMode;
         private SerializedProperty _roomName;
         private SerializedProperty _region;
@@ -109,6 +112,7 @@ namespace PurrNet.Editor
         void OnEnable()
         {
             _masterServer = serializedObject.FindProperty("_masterServer");
+            _showAdvanced = _masterServer.stringValue != PurrTransport.DefaultBalancerUrl;
             _hostingMode = serializedObject.FindProperty("_hostingMode");
             _roomName = serializedObject.FindProperty("_roomName");
             _region = serializedObject.FindProperty("_region");
@@ -127,19 +131,20 @@ namespace PurrNet.Editor
 
         async void LoadRegions()
         {
+            if (_loadingRegions)
+            {
+                _lastMasterServerUpdate = Time.realtimeSinceStartup;
+                return;
+            }
+
             try
             {
-                if (_loadingRegions)
-                    return;
-
                 _loadingRegions = true;
-                var servers = await PurrTransportUtils.ActualGetRelayServersAsync(_masterServer.stringValue);
+                var server = _masterServer.stringValue;
+                var servers = await PurrTransportUtils.ActualGetRelayServersAsync(server);
 
-                if (servers.servers == null)
-                {
-                    _loadingRegions = false;
+                if (!this || _hostingMode.intValue != 0 || _masterServer.stringValue != server || servers.servers == null)
                     return;
-                }
 
                 _hosts = new string[servers.servers.Length];
                 _regions = new string[servers.servers.Length];
@@ -149,13 +154,15 @@ namespace PurrNet.Editor
                     _hosts[i] = servers.servers[i].host;
                     _regions[i] = servers.servers[i].region;
                 }
-
-                _loadingRegions = false;
             }
             catch (Exception e)
             {
-                _loadingRegions = false;
                 Debug.LogException(e);
+            }
+            finally
+            {
+                _loadingRegions = false;
+                if (this) Repaint();
             }
         }
 
@@ -175,30 +182,50 @@ namespace PurrNet.Editor
 
         private async void FindBestRegion()
         {
+            if (_lookingForBestRegion) return;
             try
             {
-                if (_lookingForBestRegion)
-                    return;
-
                 _lookingForBestRegion = true;
 
-                var server = await PurrTransportUtils.ActualGetRelayServerAsync(_masterServer.stringValue);
+                var balancer = _masterServer.stringValue;
+                var server = await PurrTransportUtils.ActualGetRelayServerAsync(balancer);
+                if (!this || _hostingMode.intValue != 0 || _masterServer.stringValue != balancer) return;
 
                 _region.stringValue = server.region;
                 _host.stringValue = server.host;
                 serializedObject.ApplyModifiedProperties();
-
-                _lookingForBestRegion = false;
             }
             catch (Exception e)
             {
-                _lookingForBestRegion = false;
                 Debug.LogException(e);
+            }
+            finally
+            {
+                _lookingForBestRegion = false;
+                if (this) Repaint();
             }
         }
 
         float _lastMasterServerUpdate;
         static GUIStyle _iconButton;
+
+        private void DrawMasterServer()
+        {
+            _showAdvanced = EditorGUILayout.Foldout(_showAdvanced, "Advanced", true);
+            if (!_showAdvanced) return;
+
+            using (new EditorGUI.IndentLevelScope())
+            {
+                EditorGUI.BeginChangeCheck();
+                EditorGUILayout.PropertyField(_masterServer, _masterServerLabel);
+                if (EditorGUI.EndChangeCheck())
+                {
+                    _regions = _hosts = Array.Empty<string>();
+                    if (_hostingMode.intValue == 0)
+                        _lastMasterServerUpdate = Time.realtimeSinceStartup;
+                }
+            }
+        }
 
         public override void OnInspectorGUI()
         {
@@ -210,26 +237,7 @@ namespace PurrNet.Editor
             var wasConsensus = _hostingMode.intValue != 0;
             using (new EditorGUI.DisabledScope(EditorApplication.isPlayingOrWillChangePlaymode))
                 EditorGUILayout.PropertyField(_hostingMode);
-            if (_hostingMode.intValue != 0)
-            {
-                EditorGUILayout.PropertyField(_roomName);
-                var endpoint = serializedObject.FindProperty("_consensusUrl");
-                EditorGUILayout.PropertyField(endpoint, new GUIContent("PurrLay URL", PurrTransport.ConsensusEndpoint));
-                if (!PurrTransport.ConsensusAddress(endpoint.stringValue, out _, out bool routed))
-                    EditorGUILayout.HelpBox(PurrTransport.ConsensusEndpoint, MessageType.Error);
-                else if (routed)
-                {
-                    EditorGUILayout.PropertyField(_region, new GUIContent("Region", "Required when creating a room. Ignored when joining."));
-                    PurrTransportProjectSetup.Draw(transport);
-                    DrawReplay(transport);
-                }
-                EditorGUILayout.HelpBox("StartHost starts the clock with the creator as a client. " +
-                    "StartClient joins or rejoins the running room. Put any wait for players in game logic. " +
-                    "Consensus does not run server RPCs or direct connections.", MessageType.Info);
-                serializedObject.ApplyModifiedProperties();
-                return;
-            }
-            if (wasConsensus) LoadRegions();
+            if (wasConsensus && _hostingMode.intValue == 0) LoadRegions();
 #else
             if (_hostingMode.intValue != 0)
             {
@@ -244,26 +252,34 @@ namespace PurrNet.Editor
             }
 #endif
 
-            var oldMasterServer = _masterServer.stringValue;
-            var masterRect = EditorGUILayout.GetControlRect(true, EditorGUI.GetPropertyHeight(_masterServer, true));
-            var refreshRect = new Rect(masterRect.xMax - 28, masterRect.yMax - EditorGUIUtility.singleLineHeight, 28, EditorGUIUtility.singleLineHeight);
-            masterRect.xMax -= 30;
-            EditorGUI.PropertyField(masterRect, _masterServer, true);
-            var refresh = EditorGUIUtility.IconContent("Refresh");
-            refresh.tooltip = "Reload the region list from the master server.";
-            if (GUI.Button(refreshRect, refresh, _iconButton ??= new GUIStyle(GUI.skin.button) { padding = new RectOffset(2, 2, 1, 1) }))
-                LoadRegions();
+            EditorGUILayout.PropertyField(_roomName);
+            DrawMasterServer();
 
-            if (oldMasterServer != _masterServer.stringValue)
-                _lastMasterServerUpdate = Time.realtimeSinceStartup;
+#if PURRNET_CHEETAH || PURRNET_SIMULATION
+            if (_hostingMode.intValue != 0)
+            {
+                _lastMasterServerUpdate = 0;
+                if (!PurrTransport.ConsensusAddress(_masterServer.stringValue, out _, out bool routed))
+                    EditorGUILayout.HelpBox(PurrTransport.ConsensusEndpoint, MessageType.Error);
+                else if (routed)
+                {
+                    EditorGUILayout.PropertyField(_region, new GUIContent("Region", "Required when creating a room. Ignored when joining."));
+                    PurrTransportProjectSetup.Draw(transport);
+                    DrawReplay(transport);
+                }
+                EditorGUILayout.HelpBox("StartHost starts the clock with the creator as a client. " +
+                    "StartClient joins or rejoins the running room. Put any wait for players in game logic. " +
+                    "Consensus does not run server RPCs or direct connections.", MessageType.Info);
+                serializedObject.ApplyModifiedProperties();
+                return;
+            }
+#endif
 
-            if (_lastMasterServerUpdate != 0 && Time.realtimeSinceStartup - _lastMasterServerUpdate > 1)
+            if (!_loadingRegions && _lastMasterServerUpdate != 0 && Time.realtimeSinceStartup - _lastMasterServerUpdate > 1)
             {
                 LoadRegions();
                 _lastMasterServerUpdate = 0;
             }
-
-            EditorGUILayout.PropertyField(_roomName);
 
             bool oldEnabled = GUI.enabled;
             if (_lookingForBestRegion || _loadingRegions || _lastMasterServerUpdate != 0)
@@ -308,6 +324,11 @@ namespace PurrNet.Editor
                 }
             }
 
+            var refresh = EditorGUIUtility.IconContent("Refresh");
+            refresh.tooltip = "Reload the region list from the master server.";
+            if (GUILayout.Button(refresh, _iconButton ??= new GUIStyle(GUI.skin.button) { padding = new RectOffset(2, 2, 1, 1) },
+                    GUILayout.Width(28), GUILayout.Height(EditorGUIUtility.singleLineHeight)))
+                LoadRegions();
             if (GUILayout.Button("Find Best Region", GUILayout.ExpandWidth(false)))
                 FindBestRegion();
 
@@ -413,6 +434,6 @@ namespace PurrNet.Editor
             }
         }
 
-        public override bool RequiresConstantRepaint() => Application.isPlaying;
+        public override bool RequiresConstantRepaint() => Application.isPlaying || _lastMasterServerUpdate != 0;
     }
 }

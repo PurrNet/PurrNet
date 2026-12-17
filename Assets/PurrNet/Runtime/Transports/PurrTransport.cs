@@ -88,11 +88,10 @@ namespace PurrNet.Transports
             _hasHostingMode = true;
         }
 
-        private const string DefaultBalancerUrl = "https://purrtransport.purrservers.com/";
-        [SerializeField, HideInInspector] private string _consensusUrl = DefaultBalancerUrl;
+        internal const string DefaultBalancerUrl = "https://purrtransport.purrservers.com/";
         internal const string ConsensusSetup = "Hosted consensus requires a project. Link one in Tools/PurrNet/PurrServices " +
             "or set PurrTransport.projectKey to its public key (pk_pub_) before StartHost or StartClient.";
-        internal const string ConsensusEndpoint = "Set PurrLay URL to the HTTPS balancer origin or http://127.0.0.1:<port>/ for local play.";
+        internal const string ConsensusEndpoint = "Set Master Server under Advanced to the HTTPS balancer origin or http://127.0.0.1:<port>/ for local Consensus play.";
 
         internal static bool ConsensusAddress(string value, out Uri url, out bool routed)
         {
@@ -129,7 +128,7 @@ namespace PurrNet.Transports
         {
             port = 0;
             route = default;
-            if (!ConsensusAddress(_consensusUrl, out var url, out bool routed))
+            if (!ConsensusAddress(_masterServer, out var url, out bool routed))
             {
                 PurrLogger.LogError(ConsensusEndpoint);
                 return false;
@@ -185,7 +184,6 @@ namespace PurrNet.Transports
                 _consensusProtocol = (ConnectionProtocol)protocol;
         }
 
-        [Header("Remote Settings")]
         [SerializeField, HideInInspector] private string _masterServer = DefaultBalancerUrl;
         [SerializeField, HideInInspector] private string _roomName;
         [SerializeField, HideInInspector] private string _region;
@@ -219,6 +217,7 @@ namespace PurrNet.Transports
             set => _host = value;
         }
 
+        /// <summary>The balancer URL shared by Player Hosted and Consensus. Local Consensus can use a direct loopback URL.</summary>
         public string masterServer
         {
             get => _masterServer;
