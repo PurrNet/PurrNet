@@ -1,3 +1,10 @@
+# [1.27.0-beta.8](https://github.com/PurrNet/PurrNet/compare/v1.27.0-beta.7...v1.27.0-beta.8) (2026-12-17)
+
+
+### Performance Improvements
+
+* waiting on a host migration no longer allocates every frame ([566a4a6](https://github.com/PurrNet/PurrNet/commit/566a4a6161d23f2466cdf74eaecc72bab9ca8352))
+
 # [1.27.0-beta.7](https://github.com/PurrNet/PurrNet/compare/v1.27.0-beta.6...v1.27.0-beta.7) (2026-12-17)
 
 
