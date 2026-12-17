@@ -1,3 +1,10 @@
+# [1.27.0-beta.4](https://github.com/PurrNet/PurrNet/compare/v1.27.0-beta.3...v1.27.0-beta.4) (2026-12-17)
+
+
+### Bug Fixes
+
+* **editor:** correct production relay guidance and clarify Unity scene setup ([a749ae6](https://github.com/PurrNet/PurrNet/commit/a749ae6ba36d0441b62bdbd83d3048e32df86f79))
+
 # [1.27.0-beta.3](https://github.com/PurrNet/PurrNet/compare/v1.27.0-beta.2...v1.27.0-beta.3) (2026-12-16)
 
 
