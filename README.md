@@ -90,6 +90,21 @@ Coming from another solution? We have [migration guides](https://purrnet.dev/doc
 - [PurrTransport](https://purrnet.dev/docs/systems-and-modules/transports/purr-transport) supports PurrRelay, self-hosted relays and optional direct peer-to-peer connections. Link a free project in the **Player Builds** profile for unlimited production relay traffic. Unlinked profiles use the shared test relay.
 - Composite (allows multiple transports at once)
 
+#### Consensus preview for PurrNet Cheetah
+
+With Cheetah installed, a new PurrTransport defaults to **Hosting Mode → Consensus**.
+Existing scenes and prefabs keep their selection. Without Cheetah, new transports
+default to **Player Hosted**.
+
+Consensus requires a compatible game build and a separate consensus relay.
+The default **PurrLay URL** points to `http://127.0.0.1:8080/` on your machine.
+Hosted access is restricted during the pilot. For the shared relay or a game
+that uses server RPCs, select **Player Hosted**.
+
+In Consensus, `StartHost()` starts the clock immediately and the creator plays
+as a client. Other players use `StartClient()` to join or reclaim their seat
+after a disconnect. Put any wait for more players in your game logic.
+
 ### Spawning and Despawning
 
 ```csharp
