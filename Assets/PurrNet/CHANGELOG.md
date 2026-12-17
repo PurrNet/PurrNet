@@ -1,3 +1,10 @@
+# [1.27.0-beta.5](https://github.com/PurrNet/PurrNet/compare/v1.27.0-beta.4...v1.27.0-beta.5) (2026-12-17)
+
+
+### Bug Fixes
+
+* a client that moves to a new server reports the scene its NetworkManager started in ([#359](https://github.com/PurrNet/PurrNet/issues/359)) ([9cfaeee](https://github.com/PurrNet/PurrNet/commit/9cfaeee50a99f586e0a115be1385a59060be5bee))
+
 # [1.27.0-beta.4](https://github.com/PurrNet/PurrNet/compare/v1.27.0-beta.3...v1.27.0-beta.4) (2026-12-17)
 
 
