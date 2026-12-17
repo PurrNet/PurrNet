@@ -139,6 +139,8 @@ namespace PurrNet.Modules
             return _scenes.TryGetValue(sceneID, out state);
         }
 
+        internal bool IsLoadedBySceneAction(SceneID sceneID) => _sceneActionScenes.Contains(sceneID);
+
         private void AddScene(Scene scene, PurrSceneSettings settings, SceneID id)
         {
             if (_scenes.TryGetValue(id, out var state))

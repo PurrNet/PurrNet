@@ -11,7 +11,7 @@ namespace PurrNet.Modules
     public delegate void OnPlayerSceneEvent(PlayerID player, SceneID scene, bool asServer);
 
     [PackerDependencies]
-    public class ScenePlayersModule : INetworkModule, IPromoteToServerModule
+    public class ScenePlayersModule : INetworkModule, IPromoteToServerModule, ITransferToNewServer
     {
         private readonly Dictionary<SceneID, List<PlayerID>> _scenePlayers = new ();
         private readonly Dictionary<SceneID, List<PlayerID>> _sceneLoadedPlayers = new ();
@@ -43,6 +43,7 @@ namespace PurrNet.Modules
         public event OnPlayerSceneEvent onPlayerUnloadedScene;
 
         private bool _asServer;
+        private bool _reportedScenesOnLogin;
 
         private readonly NetworkManager _manager;
 
@@ -62,6 +63,31 @@ namespace PurrNet.Modules
 
         public void PostPromoteToServerModule()
         {
+        }
+
+        public void TransferToNewServer()
+        {
+            // the first login still reports every loaded scene
+            if (!_reportedScenesOnLogin)
+                return;
+
+            _players.onLocalPlayerReceivedID -= ReportScenesWithoutSceneAction;
+            _players.onLocalPlayerReceivedID += ReportScenesWithoutSceneAction;
+        }
+
+        /// <summary>
+        /// Tells a new server about the scenes no scene action loaded, like the one the NetworkManager started in.
+        /// Scenes loaded by an action are reported when ScenesModule reconciles them with the new server.
+        /// </summary>
+        private void ReportScenesWithoutSceneAction(PlayerID player)
+        {
+            _players.onLocalPlayerReceivedID -= ReportScenesWithoutSceneAction;
+
+            foreach (var (id, sceneState) in _scenes.sceneStates)
+            {
+                if (sceneState.scene.isLoaded && !_scenes.IsLoadedBySceneAction(id))
+                    _players.SendToServer(new ClientFinishedLoadingScene { scene = id });
+            }
         }
 
         public void Enable(bool asServer)
@@ -99,6 +125,7 @@ namespace PurrNet.Modules
 
         private void OnLocalPlayerReady(PlayerID player)
         {
+            _reportedScenesOnLogin = true;
             var scenes = _scenes.sceneStates;
 
             foreach (var (id, sceneState) in scenes)
@@ -125,6 +152,7 @@ namespace PurrNet.Modules
             else
             {
                 _players.onLocalPlayerReceivedID -= OnLocalPlayerReady;
+                _players.onLocalPlayerReceivedID -= ReportScenesWithoutSceneAction;
                 _scenes.onSceneLoaded -= OnClientSceneLoaded;
                 _scenes.onSceneUnloaded -= OnClientSceneUnloaded;
             }
