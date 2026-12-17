@@ -309,8 +309,12 @@ namespace PurrNet.Transports
             return true;
         }
 
+        // Set while connected, so a disconnect is reported once.
+        private Connection? _clientConnection;
+
         private void OnClientDisconnected(NetPeer peer, DisconnectInfo disconnectinfo)
         {
+            _clientConnection = null;
             clientState = ConnectionState.Disconnected;
             TriggerConnectionStateEvent(false);
             var reason = disconnectinfo.Reason switch
@@ -331,6 +335,7 @@ namespace PurrNet.Transports
         private void OnClientConnected(NetPeer peer)
         {
             var conn = new Connection(peer.Id);
+            _clientConnection = conn;
             clientState = ConnectionState.Connected;
             TriggerConnectionStateEvent(false);
             onConnected?.Invoke(conn, false);
@@ -439,6 +444,13 @@ namespace PurrNet.Transports
 
             clientState = ConnectionState.Disconnected;
             TriggerConnectionStateEvent(false);
+
+            // With threaded sockets LiteNetLib queues its own disconnect event, and stopping drops that queue.
+            if (_clientConnection is { } conn)
+            {
+                _clientConnection = null;
+                onDisconnected?.Invoke(conn, DisconnectReason.ClientRequest, false);
+            }
         }
 
         [StripInClientOnlyBuild]
