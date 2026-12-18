@@ -370,6 +370,14 @@ namespace PurrNet
                             PurrLogger.FormatMessage("Cannot change transport while it is being used."));
                     }
 
+                    // The client modules a migration keeps send through this transport, and would keep using it.
+                    if (_preserveClientStateForHostMigration || isPromotingToServer || isTranferingToNewServer)
+                    {
+                        throw new InvalidOperationException(PurrLogger.FormatMessage(
+                            "Cannot change transport during a host migration: the kept client state still uses this " +
+                            "one. Point this transport at the new host (address, port or room) instead."));
+                    }
+
                     TeardownTransportLayer();
                 }
 
@@ -1296,6 +1304,8 @@ namespace PurrNet
             else _clientBroadcast = connBroadcaster;
 
             var networkCookies = new CookiesModule(_cookieScope, asServer);
+            if (!asServer)
+                CarryPromotedPlayersCookie(networkCookies);
             var authModule = new AuthModule(this, connBroadcaster, networkCookies);
             var playersManager = new PlayersManager(this, authModule, connBroadcaster);
             authModule.SetPlayerModule(playersManager);
@@ -2392,6 +2402,7 @@ namespace PurrNet
 
             _isCleaningClient = false;
             isPromotingToServer = false;
+            isPromotedHost = true;
 
             StartHostMigrationRoster();
 
@@ -2484,6 +2495,9 @@ namespace PurrNet
             // Set and cleared only here, as in PromoteToServer.
             isTranferingToNewServer = true;
             bool transferred = false;
+            var purrTransport = _transport as PurrTransport;
+            if (purrTransport)
+                purrTransport.keepRoomForTransfer = true;
 
             try
             {
@@ -2496,6 +2510,8 @@ namespace PurrNet
             finally
             {
                 isTranferingToNewServer = false;
+                if (purrTransport)
+                    purrTransport.keepRoomForTransfer = false;
             }
 
             if (!transferred)
@@ -2818,6 +2834,8 @@ namespace PurrNet
             if (asServer)
             {
                 isServer = state == ConnectionState.Connected;
+                if (state == ConnectionState.Disconnected)
+                    isPromotedHost = false;
                 _serverModules.OnConnectionState(state, true);
                 onServerConnectionState?.Invoke(state);
                 onAnyServerConnectionState?.Invoke(state);

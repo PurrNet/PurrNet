@@ -237,11 +237,12 @@ namespace PurrNet.Transports
             clientState = ConnectionState.Disconnecting;
             TriggerConnectionStateEvent(false);
 
-            if (wasConnected)
-                onDisconnected?.Invoke(new Connection(0), reason, false);
-
+            // State first, as UDPTransport does: host migration starts from onDisconnected and needs to see it.
             clientState = ConnectionState.Disconnected;
             TriggerConnectionStateEvent(false);
+
+            if (wasConnected)
+                onDisconnected?.Invoke(new Connection(0), reason, false);
         }
 
         private void OnClientError(Exception exception)

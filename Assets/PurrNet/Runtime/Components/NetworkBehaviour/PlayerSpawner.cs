@@ -144,7 +144,9 @@ namespace PurrNet
                 return;
 
             bool isDestroyOnDisconnectEnabled = main.networkRules.ShouldDespawnOnOwnerDisconnect();
-            if (!_ignoreNetworkRules && !isDestroyOnDisconnectEnabled && PlayerOwnsPlayerPrefab(main, player))
+            // On a promoted host the player's avatar from before the host left is still here, whatever the rules.
+            bool mayAlreadyHaveOne = !isDestroyOnDisconnectEnabled || main.isPromotedHost;
+            if (!_ignoreNetworkRules && mayAlreadyHaveOne && PlayerOwnsPlayerPrefab(main, player))
                 return;
 
             GameObject newPlayer;

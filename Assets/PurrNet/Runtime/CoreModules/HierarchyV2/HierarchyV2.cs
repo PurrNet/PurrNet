@@ -165,6 +165,10 @@ namespace PurrNet.Modules
             _nextId = default;
             _isDisposed = false;
 
+            // Enable() only does this for a hierarchy that started as the server's.
+            if (_enabled)
+                SubscribeSpawnFlush();
+
             // catch up with the server's next id
             for (var i = 0; i < _spawnedIdentities.Count; i++)
             {
@@ -373,10 +377,7 @@ namespace PurrNet.Modules
             _scenePlayers.onPlayerUnloadedScene += OnPlayerUnloadedScene;
             _playersManager.onNetworkIDReceived += OnNetworkIDReceived;
             if (_asServer)
-            {
-                _playersManager.onBeforeReliableOrderedSend += FlushDeferredSpawns;
-                _manager.onBeforeServerRpc += FlushDeferredSpawns;
-            }
+                SubscribeSpawnFlush();
 
             Init();
 
@@ -388,6 +389,15 @@ namespace PurrNet.Modules
             _playersManager.Subscribe<AsyncSpawnReadyPacket>(OnAsyncSpawnReadyPacket);
             _playersManager.Subscribe<SceneSpawnReconcilePacket>(OnSceneSpawnReconcilePacket);
             _playersManager.Subscribe<ChangeParentPacket>(OnParentChangedPacket);
+        }
+
+        // Spawns are sent at the end of the tick; anything reliable-ordered sent before that flushes them first.
+        private void SubscribeSpawnFlush()
+        {
+            _playersManager.onBeforeReliableOrderedSend -= FlushDeferredSpawns;
+            _manager.onBeforeServerRpc -= FlushDeferredSpawns;
+            _playersManager.onBeforeReliableOrderedSend += FlushDeferredSpawns;
+            _manager.onBeforeServerRpc += FlushDeferredSpawns;
         }
 
         private void Init()

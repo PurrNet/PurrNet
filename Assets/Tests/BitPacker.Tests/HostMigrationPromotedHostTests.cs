@@ -27,6 +27,16 @@ public class PromotedHostProbe : NetworkIdentity, ITick, IPlayerEvents
     }
 
     public void OnPlayerDisconnected(PlayerID playerId, bool asServer) { }
+
+    public bool pointed;
+    public PromotedHostProbe pointedAt;
+
+    [ObserversRpc]
+    public void PointAt(PromotedHostProbe target)
+    {
+        pointed = true;
+        pointedAt = target;
+    }
 }
 
 /// <summary>
@@ -244,6 +254,29 @@ public class HostMigrationPromotedHostTests
     }
 
     [UnityTest]
+    public IEnumerator ObjectSpawnedAfterPromotion_ArrivesBeforeAMessageAboutIt()
+    {
+        yield return PromoteClientWithSpawnedObject();
+
+        var late = CreateManager("LateClient", SecondPort, CookieScope.LiveWithConnection);
+        late.StartClient();
+        yield return WaitUntil(() => late.isLocalPlayerReady && CopyOf(late));
+        var lateCopy = CopyOf(late);
+        Assert.That(lateCopy, Is.Not.Null, "the late client never received the carried object");
+        for (int i = 0; i < 10; i++)
+            yield return null;
+
+        // Spawn and tell everybody about it in the same tick, as a game firing a projectile does.
+        var spawned = SpawnOn(_promoted);
+        _carried.PointAt(spawned);
+
+        yield return WaitUntil(() => lateCopy.pointed);
+        Assert.That(lateCopy.pointed, Is.True, "the message never arrived");
+        Assert.That(lateCopy.pointedAt, Is.Not.Null,
+            "the message about the new object arrived before the object did");
+    }
+
+    [UnityTest]
     public IEnumerator PromotedHost_KeepsItsPlayerId_WithDefaultRules()
     {
         var first = CreateManager("FirstServer", FirstPort);
@@ -265,6 +298,27 @@ public class HostMigrationPromotedHostTests
 
         Assert.That(client.isHost && client.isLocalPlayerReady, Is.True, "the client was not promoted to host");
         Assert.That(client.localPlayer, Is.EqualTo(before));
+    }
+
+    [UnityTest]
+    public IEnumerator PromotedHost_KeepsItsPlayerId_WithCookiesThatLiveWithTheConnection()
+    {
+        var first = CreateManager("FirstServer", FirstPort);
+        var client = CreateManager("Client", FirstPort, CookieScope.LiveWithConnection);
+
+        first.StartServer();
+        yield return WaitUntil(() => first.isServer);
+        client.StartClient();
+        yield return WaitUntil(() => client.isLocalPlayerReady);
+        Assert.That(client.isLocalPlayerReady, Is.True, "the client did not join");
+        var before = client.localPlayer;
+
+        ((UDPTransport)client.transport).serverPort = SecondPort;
+        client.PromoteToServer();
+        yield return WaitUntil(() => client.isHost && client.isLocalPlayerReady && !client.isPromotingToServer);
+
+        Assert.That(client.isHost && client.isLocalPlayerReady, Is.True, "the client was not promoted to host");
+        Assert.That(client.localPlayer, Is.EqualTo(before), "the promoted host's own client came back as somebody new");
     }
 
     [UnityTest]
@@ -296,6 +350,52 @@ public class HostMigrationPromotedHostTests
         yield return WaitUntil(() => !victim.isTranferingToNewServer && victim.isLocalPlayerReady);
         Assert.That(victim.isLocalPlayerReady, Is.True, "the player did not reach the promoted host");
         Assert.That(victim.localPlayer, Is.EqualTo(victimId), "the returning player was not recognised");
+    }
+
+    [UnityTest]
+    public IEnumerator PlayerStillReturning_KeepsItsId_WhenTheNewHostIsLostToo()
+    {
+        const ushort ThirdPort = 27439;
+        var first = CreateManager("FirstServer", FirstPort, shareCookies: true);
+        var late = CreateManager("Late", FirstPort, shareCookies: true);
+        var second = CreateManager("Second", FirstPort, CookieScope.LiveWithConnection, true);
+        var third = CreateManager("Third", FirstPort, CookieScope.LiveWithConnection, true);
+
+        first.StartServer();
+        yield return WaitUntil(() => first.isServer);
+        late.StartClient();
+        yield return WaitUntil(() => late.isLocalPlayerReady);
+        second.StartClient();
+        yield return WaitUntil(() => second.isLocalPlayerReady);
+        third.StartClient();
+        yield return WaitUntil(() => third.isLocalPlayerReady && third.playerCount == 3);
+        Assert.That(third.playerCount, Is.EqualTo(3), "the clients did not join");
+        var lateId = late.localPlayer;
+
+        // The host is lost: the second player takes over, the third follows, the late one is still on its way.
+        first.StopServer();
+        ((UDPTransport)second.transport).serverPort = SecondPort;
+        second.PromoteToServer();
+        yield return WaitUntil(() => second.isServer && !second.isPromotingToServer);
+        ((UDPTransport)third.transport).serverPort = SecondPort;
+        third.TransferToNewServer();
+        yield return WaitUntil(() => !third.isTranferingToNewServer && third.isLocalPlayerReady);
+        Assert.That(third.isLocalPlayerReady, Is.True, "the third player did not reach the second host");
+        Assert.That(second.IsHostMigrationPlayerPending(lateId), Is.True, "the second host is not waiting for the late player");
+
+        // That host is lost as well, before the late player arrived.
+        second.StopServer();
+        ((UDPTransport)third.transport).serverPort = ThirdPort;
+        third.PromoteToServer();
+        yield return WaitUntil(() => third.isServer && !third.isPromotingToServer);
+        Assert.That(third.isServer, Is.True, "the third player was not promoted");
+        Assert.That(third.IsHostMigrationPlayerPending(lateId), Is.True, "the third host forgot the late player");
+
+        ((UDPTransport)late.transport).serverPort = ThirdPort;
+        late.TransferToNewServer();
+        yield return WaitUntil(() => !late.isTranferingToNewServer && late.isLocalPlayerReady);
+        Assert.That(late.isLocalPlayerReady, Is.True, "the late player did not reach the third host");
+        Assert.That(late.localPlayer, Is.EqualTo(lateId), "the late player came back as somebody new");
     }
 
     [UnityTest]

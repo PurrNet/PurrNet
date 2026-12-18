@@ -84,6 +84,9 @@ namespace PurrNet.Transports
         [SerializeField, HideInInspector] private bool _localDiscovery;
         // The room Local Discovery made up or found for this transport, still found for it while it exists.
         [NonSerialized] private string _localRoom;
+        // Set by NetworkManager while this client moves to a new host of its room. Discovery could find another room
+        // this machine's tag has, a different match, so the client goes back to the room it was in.
+        [NonSerialized] internal bool keepRoomForTransfer;
         // The Room Name as it was before Local Discovery wrote over it, for a balancer that has no discovery.
         [NonSerialized] private string _namedRoom;
 
@@ -1837,7 +1840,8 @@ namespace PurrNet.Transports
                 _client.onError += OnError;
 
                 // A host's own client is in the room it just made; any other asks which room this machine hosts.
-                if (localDiscovery && listenerState != ConnectionState.Connected)
+                bool rejoinRoom = keepRoomForTransfer && !string.IsNullOrEmpty(_roomName);
+                if (localDiscovery && listenerState != ConnectionState.Connected && !rejoinRoom)
                 {
                     await FindLocalRoom(() => !token.IsCancellationRequested);
                     if (token.IsCancellationRequested)
