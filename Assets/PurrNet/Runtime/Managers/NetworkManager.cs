@@ -1296,6 +1296,8 @@ namespace PurrNet
             else _clientBroadcast = connBroadcaster;
 
             var networkCookies = new CookiesModule(_cookieScope, asServer);
+            if (!asServer)
+                CarryPromotedPlayersCookie(networkCookies);
             var authModule = new AuthModule(this, connBroadcaster, networkCookies);
             var playersManager = new PlayersManager(this, authModule, connBroadcaster);
             authModule.SetPlayerModule(playersManager);

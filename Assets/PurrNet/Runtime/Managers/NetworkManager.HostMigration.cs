@@ -338,6 +338,19 @@ namespace PurrNet
             }
         }
 
+        // A promoted host's own client logs in with the cookie its player had, once, so it keeps its id when cookies
+        // live with the connection and the old one went with it.
+        private void CarryPromotedPlayersCookie(CookiesModule cookies)
+        {
+            if (!isPromotedHost || !TryGetModule(out PlayersManager serverPlayers, true))
+                return;
+
+            var cookie = serverPlayers.promotedLocalCookie;
+            serverPlayers.promotedLocalCookie = null;
+            if (!string.IsNullOrEmpty(cookie) && cookies.Get(AuthModule.CONNECTION_COOKIE_KEY) == null)
+                cookies.Set(AuthModule.CONNECTION_COOKIE_KEY, cookie, false);
+        }
+
         // The player left for good: what a disconnect would have removed under the rules goes now. Runs after the
         // departed event, so a game that hands the objects to someone else first keeps them.
         private void RemoveDepartedPlayersObjects(PlayerID player)

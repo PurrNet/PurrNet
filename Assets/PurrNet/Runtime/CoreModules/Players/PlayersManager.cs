@@ -132,6 +132,13 @@ namespace PurrNet.Modules
         internal IReadOnlyList<PlayerID> carriedPlayers => _carriedPlayers;
 
         private string _localCookie;
+
+        /// <summary>
+        /// On a promoted host: the cookie its player logged in with as a client, for its own client to log in with
+        /// again when cookies live with the connection and would otherwise be gone.
+        /// </summary>
+        internal string promotedLocalCookie { get; set; }
+
         private ulong _playerIdCounter;
 
         private readonly Dictionary<Connection, PlayerID>
@@ -477,6 +484,7 @@ namespace PurrNet.Modules
             // Its own client logs in to this server next, and keeps its id whether or not the rules share cookies.
             if (localPlayerId.HasValue && !string.IsNullOrEmpty(_localCookie))
                 RememberCookieHash(localPlayerId.Value, HashCookie(_localCookie));
+            promotedLocalCookie = _localCookie;
             _localCookie = null;
 
             Disable(false);

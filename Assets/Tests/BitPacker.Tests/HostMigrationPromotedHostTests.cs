@@ -301,6 +301,27 @@ public class HostMigrationPromotedHostTests
     }
 
     [UnityTest]
+    public IEnumerator PromotedHost_KeepsItsPlayerId_WithCookiesThatLiveWithTheConnection()
+    {
+        var first = CreateManager("FirstServer", FirstPort);
+        var client = CreateManager("Client", FirstPort, CookieScope.LiveWithConnection);
+
+        first.StartServer();
+        yield return WaitUntil(() => first.isServer);
+        client.StartClient();
+        yield return WaitUntil(() => client.isLocalPlayerReady);
+        Assert.That(client.isLocalPlayerReady, Is.True, "the client did not join");
+        var before = client.localPlayer;
+
+        ((UDPTransport)client.transport).serverPort = SecondPort;
+        client.PromoteToServer();
+        yield return WaitUntil(() => client.isHost && client.isLocalPlayerReady && !client.isPromotingToServer);
+
+        Assert.That(client.isHost && client.isLocalPlayerReady, Is.True, "the client was not promoted to host");
+        Assert.That(client.localPlayer, Is.EqualTo(before), "the promoted host's own client came back as somebody new");
+    }
+
+    [UnityTest]
     public IEnumerator SharedCookies_KeepAReturningPlayersId_WithoutRevealingTheCookie()
     {
         var first = CreateManager("FirstServer", FirstPort, shareCookies: true);
