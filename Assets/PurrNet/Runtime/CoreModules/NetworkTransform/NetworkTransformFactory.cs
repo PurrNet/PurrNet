@@ -4,7 +4,7 @@ using PurrNet.Logging;
 namespace PurrNet.Modules
 {
     [PackerDependencies]
-    public class NetworkTransformFactory : INetworkModule, IPostBatch, IPromoteToServerModule
+    public class NetworkTransformFactory : INetworkModule, IPostBatch, IPromoteToServerModule, ITransferToNewServer
     {
         readonly ScenesModule _scenes;
         readonly ScenePlayersModule _scenePlayers;
@@ -35,6 +35,12 @@ namespace PurrNet.Modules
         {
             for (var i = 0; i < _rawModules.Count; i++)
                 _rawModules[i].PostPromoteToServerModule();
+        }
+
+        void ITransferToNewServer.TransferToNewServer()
+        {
+            for (var i = 0; i < _rawModules.Count; i++)
+                _rawModules[i].TransferToNewServer();
         }
 
         public void Enable(bool asServer)

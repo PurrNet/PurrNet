@@ -73,6 +73,15 @@ namespace PurrNet.Modules
         {
         }
 
+        // The new server numbers its packets from the start, so a window left from the old server would drop them.
+        internal void TransferToNewServer()
+        {
+            ReleaseAllStreams();
+
+            for (var i = 0; i < _networkTransforms.Count; i++)
+                _networkTransforms[i].ResetUnreliableStream();
+        }
+
         public void Enable(bool asServer)
         {
             _asServer = asServer;
