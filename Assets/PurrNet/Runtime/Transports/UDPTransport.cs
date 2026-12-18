@@ -248,6 +248,10 @@ namespace PurrNet.Transports
 
         private void OnClientData(NetPeer peer, NetPacketReader reader, byte channel, DeliveryMethod deliverymethod)
         {
+            // LiteNetLib still hands over the rest of a poll after the client left inside one of its messages.
+            if (!ReferenceEquals(peer, _clientPeer))
+                return;
+
             var data = new ByteData(reader.RawData, reader.UserDataOffset, reader.UserDataSize);
             onDataReceived?.Invoke(new Connection(peer.Id), data, false);
         }
