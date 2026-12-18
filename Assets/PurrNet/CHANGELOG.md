@@ -1,3 +1,10 @@
+# [1.27.0-beta.13](https://github.com/PurrNet/PurrNet/compare/v1.27.0-beta.12...v1.27.0-beta.13) (2026-12-18)
+
+
+### Features
+
+* Local Discovery on PurrTransport, so one machine tests with no room name ([edf6fa2](https://github.com/PurrNet/PurrNet/commit/edf6fa29e8a822b87448404013215160c55958f0))
+
 # [1.27.0-beta.12](https://github.com/PurrNet/PurrNet/compare/v1.27.0-beta.11...v1.27.0-beta.12) (2026-12-17)
 
 
