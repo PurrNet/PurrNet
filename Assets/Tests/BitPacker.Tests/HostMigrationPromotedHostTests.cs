@@ -27,6 +27,16 @@ public class PromotedHostProbe : NetworkIdentity, ITick, IPlayerEvents
     }
 
     public void OnPlayerDisconnected(PlayerID playerId, bool asServer) { }
+
+    public bool pointed;
+    public PromotedHostProbe pointedAt;
+
+    [ObserversRpc]
+    public void PointAt(PromotedHostProbe target)
+    {
+        pointed = true;
+        pointedAt = target;
+    }
 }
 
 /// <summary>
@@ -241,6 +251,29 @@ public class HostMigrationPromotedHostTests
             yield return null;
 
         Assert.That(_carried.serverJoins.Count, Is.EqualTo(1), "server join events for one joining player");
+    }
+
+    [UnityTest]
+    public IEnumerator ObjectSpawnedAfterPromotion_ArrivesBeforeAMessageAboutIt()
+    {
+        yield return PromoteClientWithSpawnedObject();
+
+        var late = CreateManager("LateClient", SecondPort, CookieScope.LiveWithConnection);
+        late.StartClient();
+        yield return WaitUntil(() => late.isLocalPlayerReady && CopyOf(late));
+        var lateCopy = CopyOf(late);
+        Assert.That(lateCopy, Is.Not.Null, "the late client never received the carried object");
+        for (int i = 0; i < 10; i++)
+            yield return null;
+
+        // Spawn and tell everybody about it in the same tick, as a game firing a projectile does.
+        var spawned = SpawnOn(_promoted);
+        _carried.PointAt(spawned);
+
+        yield return WaitUntil(() => lateCopy.pointed);
+        Assert.That(lateCopy.pointed, Is.True, "the message never arrived");
+        Assert.That(lateCopy.pointedAt, Is.Not.Null,
+            "the message about the new object arrived before the object did");
     }
 
     [UnityTest]
