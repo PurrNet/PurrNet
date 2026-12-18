@@ -1,4 +1,3 @@
-using System;
 using System.Linq;
 using System.Reflection;
 using PurrNet.Utils;
@@ -17,7 +16,7 @@ namespace PurrNet
         {
             var genericTypeDefinition = typeof(PlayerIdentity<>);
 
-            var assemblies = AppDomain.CurrentDomain.GetAssemblies();
+            var assemblies = AssemblyLoader.GetLoadedAssemblies();
             var candidates = AssemblyDependencyScope.Find(assemblies, genericTypeDefinition.Assembly);
             var allDerivedTypes = assemblies
                 .Where(a => 

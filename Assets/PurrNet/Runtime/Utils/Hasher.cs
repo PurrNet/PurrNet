@@ -66,8 +66,8 @@ namespace PurrNet.Utils
 
         static void ScanLoadedAssemblies()
         {
-            var assemblies = AppDomain.CurrentDomain.GetAssemblies();
-            for (int i = 0; i < assemblies.Length; i++)
+            var assemblies = AssemblyLoader.GetLoadedAssemblies();
+            for (int i = 0; i < assemblies.Count; i++)
             {
                 var asm = assemblies[i];
                 if (!_scannedAssemblies.Add(asm))

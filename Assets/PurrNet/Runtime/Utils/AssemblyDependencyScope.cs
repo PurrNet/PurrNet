@@ -8,11 +8,11 @@ namespace PurrNet.Utils
     {
         // A subclass must depend on its base type's assembly, possibly through
         // another assembly or a type forwarder. Unresolved references stay eligible.
-        public static HashSet<Assembly> Find(Assembly[] loaded, Assembly target)
+        public static HashSet<Assembly> Find(IReadOnlyList<Assembly> loaded, Assembly target)
         {
             var names = new Dictionary<Assembly, string>();
             var references = new Dictionary<string, string[]>(StringComparer.Ordinal);
-            for (int i = 0; i < loaded.Length; i++)
+            for (int i = 0; i < loaded.Count; i++)
             {
                 var assembly = loaded[i];
                 string name;
@@ -40,7 +40,7 @@ namespace PurrNet.Utils
 
             var targetName = target.GetName().Name;
             var result = new HashSet<Assembly>();
-            for (int i = 0; i < loaded.Length; i++)
+            for (int i = 0; i < loaded.Count; i++)
             {
                 var assembly = loaded[i];
                 if (assembly == target || !names.TryGetValue(assembly, out var name) ||

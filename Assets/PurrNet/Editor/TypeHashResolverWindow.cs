@@ -154,8 +154,8 @@ namespace PurrNet.Editor
             if (Hasher.TryGetType(hash, out var registeredType) && registeredType != null)
                 AddMatch(registeredType, hash, true, seenTypes);
 
-            var assemblies = AppDomain.CurrentDomain.GetAssemblies();
-            for (int i = 0; i < assemblies.Length; i++)
+            var assemblies = AssemblyLoader.GetLoadedAssemblies();
+            for (int i = 0; i < assemblies.Count; i++)
             {
                 var assembly = assemblies[i];
                 Type[] types;
