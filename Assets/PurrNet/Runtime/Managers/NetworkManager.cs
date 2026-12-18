@@ -2392,6 +2392,7 @@ namespace PurrNet
 
             _isCleaningClient = false;
             isPromotingToServer = false;
+            isPromotedHost = true;
 
             StartHostMigrationRoster();
 
@@ -2818,6 +2819,8 @@ namespace PurrNet
             if (asServer)
             {
                 isServer = state == ConnectionState.Connected;
+                if (state == ConnectionState.Disconnected)
+                    isPromotedHost = false;
                 _serverModules.OnConnectionState(state, true);
                 onServerConnectionState?.Invoke(state);
                 onAnyServerConnectionState?.Invoke(state);

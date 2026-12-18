@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using PurrNet.Logging;
+using PurrNet.Modules;
 using PurrNet.Transports;
 using PurrNet.Utils;
 using UnityEngine;
@@ -185,6 +186,12 @@ namespace PurrNet
         /// </summary>
         public event Action onHostMigrationRosterSettled;
 
+        /// <summary>
+        /// True while this server is one a client became through <see cref="PromoteToServer"/>: the objects of the old
+        /// session, players' avatars included, are still here. False once the server stops.
+        /// </summary>
+        public bool isPromotedHost { get; private set; }
+
         /// <summary>True when <paramref name="player"/> is from the old session and has not reconnected to this promoted host yet.</summary>
         public bool IsHostMigrationPlayerPending(PlayerID player) => _hostMigrationPendingPlayers.Contains(player);
 
@@ -198,6 +205,7 @@ namespace PurrNet
                 return false;
 
             RaiseRosterEvent(onHostMigrationPlayerDeparted, player);
+            RemoveDepartedPlayersObjects(player);
             SettleRosterIfDone();
             return true;
         }
@@ -254,7 +262,10 @@ namespace PurrNet
                         using var departed = Pooling.DisposableList<PlayerID>.Create(_hostMigrationPendingPlayers);
                         _hostMigrationPendingPlayers.Clear();
                         for (var i = 0; i < departed.Count; i++)
+                        {
                             RaiseRosterEvent(onHostMigrationPlayerDeparted, departed[i]);
+                            RemoveDepartedPlayersObjects(departed[i]);
+                        }
                         RaiseRosterSettled();
                         return;
                     }
@@ -302,6 +313,21 @@ namespace PurrNet
             try
             {
                 evt?.Invoke(player);
+            }
+            catch (Exception e)
+            {
+                PurrLogger.LogException(e);
+            }
+        }
+
+        // The player left for good: what a disconnect would have removed under the rules goes now. Runs after the
+        // departed event, so a game that hands the objects to someone else first keeps them.
+        private void RemoveDepartedPlayersObjects(PlayerID player)
+        {
+            try
+            {
+                if (TryGetModule(out GlobalOwnershipModule ownership, true))
+                    ownership.RemoveObjectsOfDepartedOwner(player);
             }
             catch (Exception e)
             {
