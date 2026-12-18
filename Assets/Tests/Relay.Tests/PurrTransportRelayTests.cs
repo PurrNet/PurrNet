@@ -76,6 +76,22 @@ namespace PurrNet.Relay.Tests
             Assert.IsTrue(_transport.localDiscovery);
         }
 
+#if UNITY_EDITOR
+        [Test]
+        public void ThisMachineIsKnownByOneTag()
+        {
+            var machine = Type.GetType("PurrNet.Utils.PurrLocalMachine, PurrNet.Essentials.Runtime");
+            Assert.NotNull(machine);
+            var read = machine.GetMethod("Tag", BindingFlags.Public | BindingFlags.Static);
+            Assert.NotNull(read);
+
+            var tag = (string)read.Invoke(null, null);
+            Assert.NotNull(tag, "the user's folder could not be read or written");
+            StringAssert.IsMatch("^[0-9a-f]{32}$", tag);
+            Assert.AreEqual(tag, (string)read.Invoke(null, null));
+        }
+#endif
+
         [Test]
         public void ARoomNameIsUsedAsItIs()
         {
