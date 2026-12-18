@@ -60,6 +60,7 @@ var classPurrNet_1_1NetworkManager =
     [ "isHostMigrationRosterPending", "classPurrNet_1_1NetworkManager.html#a0ec3b77aa860e7cf4b11ca2b06f6e3fa", null ],
     [ "isOffline", "classPurrNet_1_1NetworkManager.html#a18d2a60c0719c89b765b8775de3702d9", null ],
     [ "isPlannedHost", "classPurrNet_1_1NetworkManager.html#a515f3580fb3a521b95bfebb16668a5ef", null ],
+    [ "isPromotedHost", "classPurrNet_1_1NetworkManager.html#aa0ad141a62125f9b49c405e609dfbf73", null ],
     [ "isServer", "classPurrNet_1_1NetworkManager.html#a7a4aefbd024941678ce982439eb38c72", null ],
     [ "isServerOnly", "classPurrNet_1_1NetworkManager.html#a8240f6a207d30393ff882cbbdde135ad", null ],
     [ "keepClientStateOnFailedHostMigration", "classPurrNet_1_1NetworkManager.html#af696e98597fe4c7268c601e6b89a82cd", null ],

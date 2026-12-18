@@ -17,10 +17,11 @@ var searchData=
   ['ispipemode_14',['isPipeMode',['../classPurrNet_1_1Transports_1_1PurrTransport.html#a32a2176f19116026af7b26ae5ac960e6',1,'PurrNet::Transports::PurrTransport']]],
   ['isplannedhost_15',['isPlannedHost',['../classPurrNet_1_1NetworkManager.html#a515f3580fb3a521b95bfebb16668a5ef',1,'PurrNet::NetworkManager']]],
   ['isplaying_16',['isPlaying',['../classPurrNet_1_1NetworkAudioSource.html#a1c7d9c8d11879d37f06d7331b0c90f7d',1,'PurrNet::NetworkAudioSource']]],
-  ['isreadytospawn_17',['isReadyToSpawn',['../classPurrNet_1_1Modules_1_1HierarchyV2.html#aeb8e18a11c7924834a30a3b0ab39053f',1,'PurrNet::Modules::HierarchyV2']]],
-  ['isrotationkinematic_18',['isRotationKinematic',['../classPurrNet_1_1NetworkRigidbodyBase.html#ad9b1ee328cbca9b4855efe7727231b08',1,'PurrNet::NetworkRigidbodyBase']]],
-  ['isserver_19',['isServer',['../classPurrNet_1_1NetworkManager.html#a7a4aefbd024941678ce982439eb38c72',1,'PurrNet::NetworkManager']]],
-  ['isserveronly_20',['isServerOnly',['../classPurrNet_1_1NetworkManager.html#a8240f6a207d30393ff882cbbdde135ad',1,'PurrNet::NetworkManager']]],
-  ['isspawned_21',['isSpawned',['../classPurrNet_1_1NetworkIdentity.html#a1ee60a1c08b4452a59a233dee72059e1',1,'PurrNet::NetworkIdentity']]],
-  ['issupported_22',['isSupported',['../classPurrNet_1_1Transports_1_1GenericTransport.html#a4dc62a7fe67db86b7941ae87fa931160',1,'PurrNet::Transports::GenericTransport']]]
+  ['ispromotedhost_17',['isPromotedHost',['../classPurrNet_1_1NetworkManager.html#aa0ad141a62125f9b49c405e609dfbf73',1,'PurrNet::NetworkManager']]],
+  ['isreadytospawn_18',['isReadyToSpawn',['../classPurrNet_1_1Modules_1_1HierarchyV2.html#aeb8e18a11c7924834a30a3b0ab39053f',1,'PurrNet::Modules::HierarchyV2']]],
+  ['isrotationkinematic_19',['isRotationKinematic',['../classPurrNet_1_1NetworkRigidbodyBase.html#ad9b1ee328cbca9b4855efe7727231b08',1,'PurrNet::NetworkRigidbodyBase']]],
+  ['isserver_20',['isServer',['../classPurrNet_1_1NetworkManager.html#a7a4aefbd024941678ce982439eb38c72',1,'PurrNet::NetworkManager']]],
+  ['isserveronly_21',['isServerOnly',['../classPurrNet_1_1NetworkManager.html#a8240f6a207d30393ff882cbbdde135ad',1,'PurrNet::NetworkManager']]],
+  ['isspawned_22',['isSpawned',['../classPurrNet_1_1NetworkIdentity.html#a1ee60a1c08b4452a59a233dee72059e1',1,'PurrNet::NetworkIdentity']]],
+  ['issupported_23',['isSupported',['../classPurrNet_1_1Transports_1_1GenericTransport.html#a4dc62a7fe67db86b7941ae87fa931160',1,'PurrNet::Transports::GenericTransport']]]
 ];

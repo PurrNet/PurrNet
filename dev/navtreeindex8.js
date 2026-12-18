@@ -1,5 +1,7 @@
 var NAVTREEINDEX8 =
 {
+"structPurrNet_1_1Modules_1_1PlayerKickedAck.html":[0,0,0,4,39],
+"structPurrNet_1_1Modules_1_1PlayerKickedPacket.html":[1,0,0,4,40],
 "structPurrNet_1_1Modules_1_1PlayerKickedPacket.html":[0,0,0,4,40],
 "structPurrNet_1_1Modules_1_1PlayerLeftEvent.html":[0,0,0,4,41],
 "structPurrNet_1_1Modules_1_1PlayerLeftEvent.html":[1,0,0,4,41],
@@ -247,7 +249,5 @@ var NAVTREEINDEX8 =
 "structPurrNet_1_1RigidbodyStateData.html#a21db6fd5520d3760efd3974db9f78d75":[1,0,0,135,6],
 "structPurrNet_1_1RigidbodyStateData.html#a604e992913ecf6cdcb70936778d8bd7b":[0,0,0,135,5],
 "structPurrNet_1_1RigidbodyStateData.html#a604e992913ecf6cdcb70936778d8bd7b":[1,0,0,135,5],
-"structPurrNet_1_1RigidbodyStateData.html#a663a74dabb08b151658e5a77ff27d625":[0,0,0,135,4],
-"structPurrNet_1_1RigidbodyStateData.html#a663a74dabb08b151658e5a77ff27d625":[1,0,0,135,4],
-"structPurrNet_1_1RigidbodyStateData.html#aaff529f7bfcf643f82af85880773312a":[0,0,0,135,0]
+"structPurrNet_1_1RigidbodyStateData.html#a663a74dabb08b151658e5a77ff27d625":[0,0,0,135,4]
 };
