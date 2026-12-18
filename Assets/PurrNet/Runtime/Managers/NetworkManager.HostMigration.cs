@@ -232,6 +232,17 @@ namespace PurrNet
                 if (!_hostMigrationPendingPlayers.Contains(player))
                     _hostMigrationPendingPlayers.Add(player);
             }
+
+            // Players still on their way from an earlier migration of this session, which the last host had not seen.
+            if (TryGetModule(out PlayersManager playersManager, false))
+            {
+                var carried = playersManager.carriedPlayers;
+                for (var i = 0; i < carried.Count; i++)
+                {
+                    if (!_hostMigrationPendingPlayers.Contains(carried[i]))
+                        _hostMigrationPendingPlayers.Add(carried[i]);
+                }
+            }
         }
 
         private void StartHostMigrationRoster()

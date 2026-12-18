@@ -123,6 +123,14 @@ namespace PurrNet.Modules
         // What a client knows about the other players' cookies. Once promoted it recognises them by these.
         private readonly Dictionary<string, PlayerID> _cookieHashToPlayerId = new Dictionary<string, PlayerID>();
         private readonly Dictionary<PlayerID, string> _playerIdToCookieHash = new Dictionary<PlayerID, string>();
+
+        // Players of this session the new host of a transfer had not seen back yet. Kept with their cookie hashes, so
+        // this client still knows them if it has to take over as well before they arrive.
+        private readonly List<PlayerID> _carriedPlayers = new List<PlayerID>();
+
+        /// <summary>Players of this session a transfer left behind that the current host has not seen back yet.</summary>
+        internal IReadOnlyList<PlayerID> carriedPlayers => _carriedPlayers;
+
         private string _localCookie;
         private ulong _playerIdCounter;
 
@@ -481,9 +489,26 @@ namespace PurrNet.Modules
 
         public void TransferToNewServer()
         {
-            // The new server sends its own.
-            _cookieHashToPlayerId.Clear();
-            _playerIdToCookieHash.Clear();
+            for (var i = 0; i < _players.Count; i++)
+            {
+                var player = _players[i];
+                if (!player.isBot && !player.isServer && player != localPlayerId && !_carriedPlayers.Contains(player))
+                    _carriedPlayers.Add(player);
+            }
+
+            if (localPlayerId.HasValue)
+                _carriedPlayers.Remove(localPlayerId.Value);
+
+            // The new server sends its own, for the players it has. Players still on their way keep theirs.
+            using (var known = DisposableList<PlayerID>.Create(_playerIdToCookieHash.Keys))
+            {
+                for (var i = 0; i < known.Count; i++)
+                {
+                    if (!_carriedPlayers.Contains(known[i]))
+                        ForgetCookieHash(known[i]);
+                }
+            }
+
             _localCookie = null;
             lastNid = null;
             localPlayerId = null;
@@ -576,6 +601,16 @@ namespace PurrNet.Modules
             return Convert.ToBase64String(sha.ComputeHash(System.Text.Encoding.UTF8.GetBytes(cookie)));
         }
 
+        private void ForgetCookieHash(PlayerID playerId)
+        {
+            if (!_playerIdToCookieHash.TryGetValue(playerId, out var hash))
+                return;
+
+            _playerIdToCookieHash.Remove(playerId);
+            if (_cookieHashToPlayerId.TryGetValue(hash, out var mapped) && mapped == playerId)
+                _cookieHashToPlayerId.Remove(hash);
+        }
+
         private void RememberCookieHash(PlayerID playerId, string hash)
         {
             _playerIdToCookieHash[playerId] = hash;
@@ -666,6 +701,7 @@ namespace PurrNet.Modules
         {
             if (RegisterPlayer(data.connection, data.playerId, out var isReconnect))
             {
+                _carriedPlayers.Remove(data.playerId);
                 if (data.cookie != null)
                     RememberCookieHash(data.playerId, data.cookie);
 
@@ -680,6 +716,8 @@ namespace PurrNet.Modules
 
         private void OnPlayerLeftEvent(Connection conn, PlayerLeftEvent data, bool asServer)
         {
+            if (_carriedPlayers.Remove(data.playerId))
+                ForgetCookieHash(data.playerId);
             UnregisterPlayer(data.playerId);
         }
 

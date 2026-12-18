@@ -332,6 +332,52 @@ public class HostMigrationPromotedHostTests
     }
 
     [UnityTest]
+    public IEnumerator PlayerStillReturning_KeepsItsId_WhenTheNewHostIsLostToo()
+    {
+        const ushort ThirdPort = 27439;
+        var first = CreateManager("FirstServer", FirstPort, shareCookies: true);
+        var late = CreateManager("Late", FirstPort, shareCookies: true);
+        var second = CreateManager("Second", FirstPort, CookieScope.LiveWithConnection, true);
+        var third = CreateManager("Third", FirstPort, CookieScope.LiveWithConnection, true);
+
+        first.StartServer();
+        yield return WaitUntil(() => first.isServer);
+        late.StartClient();
+        yield return WaitUntil(() => late.isLocalPlayerReady);
+        second.StartClient();
+        yield return WaitUntil(() => second.isLocalPlayerReady);
+        third.StartClient();
+        yield return WaitUntil(() => third.isLocalPlayerReady && third.playerCount == 3);
+        Assert.That(third.playerCount, Is.EqualTo(3), "the clients did not join");
+        var lateId = late.localPlayer;
+
+        // The host is lost: the second player takes over, the third follows, the late one is still on its way.
+        first.StopServer();
+        ((UDPTransport)second.transport).serverPort = SecondPort;
+        second.PromoteToServer();
+        yield return WaitUntil(() => second.isServer && !second.isPromotingToServer);
+        ((UDPTransport)third.transport).serverPort = SecondPort;
+        third.TransferToNewServer();
+        yield return WaitUntil(() => !third.isTranferingToNewServer && third.isLocalPlayerReady);
+        Assert.That(third.isLocalPlayerReady, Is.True, "the third player did not reach the second host");
+        Assert.That(second.IsHostMigrationPlayerPending(lateId), Is.True, "the second host is not waiting for the late player");
+
+        // That host is lost as well, before the late player arrived.
+        second.StopServer();
+        ((UDPTransport)third.transport).serverPort = ThirdPort;
+        third.PromoteToServer();
+        yield return WaitUntil(() => third.isServer && !third.isPromotingToServer);
+        Assert.That(third.isServer, Is.True, "the third player was not promoted");
+        Assert.That(third.IsHostMigrationPlayerPending(lateId), Is.True, "the third host forgot the late player");
+
+        ((UDPTransport)late.transport).serverPort = ThirdPort;
+        late.TransferToNewServer();
+        yield return WaitUntil(() => !late.isTranferingToNewServer && late.isLocalPlayerReady);
+        Assert.That(late.isLocalPlayerReady, Is.True, "the late player did not reach the third host");
+        Assert.That(late.localPlayer, Is.EqualTo(lateId), "the late player came back as somebody new");
+    }
+
+    [UnityTest]
     public IEnumerator ReturningPlayer_ContinuesItsObjectIds()
     {
         var first = CreateManager("FirstServer", FirstPort, shareCookies: true);
