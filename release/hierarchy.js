@@ -2,6 +2,7 @@ var hierarchy =
 [
     [ "PurrNet.Modules.AckDeltaMessage", "structPurrNet_1_1Modules_1_1AckDeltaMessage.html", null ],
     [ "PurrNet.Pooling.AllocationDetails", "structPurrNet_1_1Pooling_1_1AllocationDetails.html", null ],
+    [ "PurrNet.DistanceRulePassCache.Anchor", "structPurrNet_1_1DistanceRulePassCache_1_1Anchor.html", null ],
     [ "PurrNet.AppliedForce", "structPurrNet_1_1AppliedForce.html", null ],
     [ "Attribute", null, [
       [ "PurrNet.Contributors.ContributorAttribute", "classPurrNet_1_1Contributors_1_1ContributorAttribute.html", null ],
@@ -35,6 +36,7 @@ var hierarchy =
     [ "PurrNet.Pooling.DisposableList< OwnershipInfo >", "structPurrNet_1_1Pooling_1_1DisposableList.html", null ],
     [ "PurrNet.Pooling.DisposableList< PurrNet.Modules.DespawnPacket >", "structPurrNet_1_1Pooling_1_1DisposableList.html", null ],
     [ "PurrNet.Pooling.DisposableList< PurrNet.Modules.GameObjectFrameworkPiece >", "structPurrNet_1_1Pooling_1_1DisposableList.html", null ],
+    [ "PurrNet.Pooling.DisposableList< PurrNet.Modules.SpawnID >", "structPurrNet_1_1Pooling_1_1DisposableList.html", null ],
     [ "PurrNet.Pooling.DisposableList< PurrNet.Modules.SpawnPacket >", "structPurrNet_1_1Pooling_1_1DisposableList.html", null ],
     [ "PurrNet.Pooling.DisposableList< PurrNet.Modules.TransformIdentityPair >", "structPurrNet_1_1Pooling_1_1DisposableList.html", null ],
     [ "PurrNet.Pooling.DisposableList< PurrNet.NetworkID >", "structPurrNet_1_1Pooling_1_1DisposableList.html", null ],
@@ -85,6 +87,9 @@ var hierarchy =
       [ "PurrNet.IPostTickListener", "interfacePurrNet_1_1IPostTickListener.html", null ],
       [ "PurrNet.IPreTickListener", "interfacePurrNet_1_1IPreTickListener.html", null ],
       [ "PurrNet.ITickListener", "interfacePurrNet_1_1ITickListener.html", [
+        [ "PurrNet.SyncArray< T >", "classPurrNet_1_1SyncArray.html", null ],
+        [ "PurrNet.SyncDictionary< TKey, TValue >", "classPurrNet_1_1SyncDictionary.html", null ],
+        [ "PurrNet.SyncList< T >", "classPurrNet_1_1SyncList.html", null ],
         [ "PurrNet.SyncVar< T >", "classPurrNet_1_1SyncVar.html", null ]
       ] ]
     ] ],
@@ -165,7 +170,8 @@ var hierarchy =
     [ "IEnumerator", null, [
       [ "PurrNet.Pooling.DisposableArray< T >.Enumerator", "structPurrNet_1_1Pooling_1_1DisposableArray_1_1Enumerator.html", null ],
       [ "PurrNet.Pooling.DisposableDictionary< TKey, TValue >.Enumerator", "structPurrNet_1_1Pooling_1_1DisposableDictionary_1_1Enumerator.html", null ],
-      [ "PurrNet.Pooling.DisposableHashSet< T >.Enumerator", "structPurrNet_1_1Pooling_1_1DisposableHashSet_1_1Enumerator.html", null ]
+      [ "PurrNet.Pooling.DisposableHashSet< T >.Enumerator", "structPurrNet_1_1Pooling_1_1DisposableHashSet_1_1Enumerator.html", null ],
+      [ "PurrNet.SyncArray< T >.Enumerator", "structPurrNet_1_1SyncArray_1_1Enumerator.html", null ]
     ] ],
     [ "IEqualityComparer", null, [
       [ "PurrNet.Packing.QuaternionEqualityComparer", "structPurrNet_1_1Packing_1_1QuaternionEqualityComparer.html", null ]
@@ -427,14 +433,11 @@ var hierarchy =
       [ "PurrNet.NetworkReflection", "classPurrNet_1_1NetworkReflection.html", null ],
       [ "PurrNet.NetworkRigidbodyBase", "classPurrNet_1_1NetworkRigidbodyBase.html", null ],
       [ "PurrNet.ReliableDeltaStream< T >", "classPurrNet_1_1ReliableDeltaStream.html", null ],
-      [ "PurrNet.SyncArray< T >", "classPurrNet_1_1SyncArray.html", null ],
       [ "PurrNet.SyncBigData", "classPurrNet_1_1SyncBigData.html", [
         [ "PurrNet.SyncAsset< T >", "classPurrNet_1_1SyncAsset.html", null ],
         [ "PurrNet.SyncFile< T >", "classPurrNet_1_1SyncFile.html", null ]
       ] ],
-      [ "PurrNet.SyncDictionary< TKey, TValue >", "classPurrNet_1_1SyncDictionary.html", null ],
       [ "PurrNet.SyncInput< T >", "classPurrNet_1_1SyncInput.html", null ],
-      [ "PurrNet.SyncList< T >", "classPurrNet_1_1SyncList.html", null ],
       [ "PurrNet.SyncTimer", "classPurrNet_1_1SyncTimer.html", null ]
     ] ],
     [ "PurrNet.Logging.LogStyle", "structPurrNet_1_1Logging_1_1LogStyle.html", null ],
