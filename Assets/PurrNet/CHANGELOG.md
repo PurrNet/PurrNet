@@ -1,3 +1,10 @@
+## [1.27.1-beta.1](https://github.com/PurrNet/PurrNet/compare/v1.27.0...v1.27.1-beta.1) (2026-12-18)
+
+
+### Performance Improvements
+
+* PurrTransport optimizations ([494ec60](https://github.com/PurrNet/PurrNet/commit/494ec60c69d6690295e5ab3fb249eb607a9dbc63))
+
 # [1.27.0](https://github.com/PurrNet/PurrNet/compare/v1.26.1...v1.27.0) (2026-12-18)
 
 
