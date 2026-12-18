@@ -301,6 +301,7 @@ namespace PurrNet.Modules
         {
             using var marker = _evaluateAllMarker.Auto();
             var roots = HashSetPool<NetworkIdentity>.Instantiate();
+            DistanceRulePassCache.BeginPass(_manager);
             try
             {
                 for (var i = 0; i < identities.Count; i++)
@@ -326,6 +327,7 @@ namespace PurrNet.Modules
             }
             finally
             {
+                DistanceRulePassCache.EndPass();
                 HashSetPool<NetworkIdentity>.Destroy(roots);
             }
         }

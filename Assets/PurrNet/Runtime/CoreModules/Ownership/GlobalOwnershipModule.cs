@@ -380,6 +380,13 @@ namespace PurrNet.Modules
             OnOwnerDisconnect(player, scene, ownerships, asServer);
         }
 
+        // A player a promoted host waited for will not come back: treat it as the disconnect the host never saw.
+        internal void RemoveObjectsOfDepartedOwner(PlayerID player)
+        {
+            foreach (var (scene, ownerships) in _sceneOwnerships)
+                OnOwnerDisconnect(player, scene, ownerships, true);
+        }
+
         private void OnOwnerDisconnect(PlayerID player, SceneID scene, SceneOwnership ownerships, bool asServer)
         {
             if (!asServer)

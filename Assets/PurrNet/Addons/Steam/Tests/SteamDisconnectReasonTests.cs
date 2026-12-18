@@ -57,6 +57,22 @@ namespace PurrNet.Steam.Tests
             return args;
         }
 
+        // The "Disconnecting Steam ..." lines a call logs.
+        static List<string> SteamDisconnectLogs(Action act)
+        {
+            var logs = new List<string>();
+            void OnLog(string message, string stack, UnityEngine.LogType type)
+            {
+                if (message.Contains("Disconnecting Steam"))
+                    logs.Add(message);
+            }
+
+            UnityEngine.Application.logMessageReceived += OnLog;
+            try { act(); }
+            finally { UnityEngine.Application.logMessageReceived -= OnLog; }
+            return logs;
+        }
+
         static SteamClient ConnectedClient(FakeSockets sockets)
         {
             var client = new SteamClient(sockets);
@@ -99,13 +115,14 @@ namespace PurrNet.Steam.Tests
             var client = ConnectedClient(sockets);
             try
             {
-                client.Send(Payload, Channel.ReliableOrdered);
+                var logs = SteamDisconnectLogs(() => client.Send(Payload, Channel.ReliableOrdered));
                 client.OnLocalConnectionState(StatusChanged(ProblemDetectedLocally));
                 client.ReceiveMessages();
 
                 Assert.That(client.connectionState, Is.EqualTo(ConnectionState.Disconnected));
                 Assert.That(client.disconnectReason, Is.EqualTo(DisconnectReason.Timeout));
                 Assert.That(sockets.closed, Is.EqualTo(new[] { Handle }));
+                Assert.That(logs, Has.Count.EqualTo(1));
             }
             finally
             {
@@ -120,12 +137,13 @@ namespace PurrNet.Steam.Tests
             var client = ConnectedClient(sockets);
             try
             {
-                client.Send(Payload, Channel.ReliableOrdered);
+                var logs = SteamDisconnectLogs(() => client.Send(Payload, Channel.ReliableOrdered));
                 client.OnLocalConnectionState(StatusChanged(ClosedByPeer));
                 client.ReceiveMessages();
 
                 Assert.That(client.connectionState, Is.EqualTo(ConnectionState.Disconnected));
                 Assert.That(client.disconnectReason, Is.EqualTo(DisconnectReason.ServerRequest));
+                Assert.That(logs, Is.Empty, "The host leaving is a normal disconnect.");
             }
             finally
             {
@@ -192,12 +210,13 @@ namespace PurrNet.Steam.Tests
             var server = ServerWithClient(sockets, disconnects, out var id);
             try
             {
-                server.SendToConnection(id, Payload, Channel.ReliableOrdered);
+                var logs = SteamDisconnectLogs(() => server.SendToConnection(id, Payload, Channel.ReliableOrdered));
                 server.OnRemoteConnectionState(StatusChanged(ProblemDetectedLocally));
                 server.ReceiveMessages();
 
                 Assert.That(disconnects, Is.EqualTo(new[] { (id, DisconnectReason.Timeout) }));
                 Assert.That(sockets.closed, Does.Contain(Handle));
+                Assert.That(logs, Has.Count.EqualTo(1));
             }
             finally
             {
@@ -213,11 +232,12 @@ namespace PurrNet.Steam.Tests
             var server = ServerWithClient(sockets, disconnects, out var id);
             try
             {
-                server.SendToConnection(id, Payload, Channel.ReliableOrdered);
+                var logs = SteamDisconnectLogs(() => server.SendToConnection(id, Payload, Channel.ReliableOrdered));
                 server.OnRemoteConnectionState(StatusChanged(ClosedByPeer));
                 server.ReceiveMessages();
 
                 Assert.That(disconnects, Is.EqualTo(new[] { (id, DisconnectReason.ClientRequest) }));
+                Assert.That(logs, Is.Empty, "A client leaving is a normal disconnect.");
             }
             finally
             {

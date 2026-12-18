@@ -50,28 +50,42 @@ namespace PurrNet.Editor
             }
         }
 
-        public static void Draw()
+        public static void Draw(PurrTransport consensus = null)
         {
             var editorProfile = PurrServicesProjectLink.isEditorProfile;
 
-            if (PurrServicesProjectLink.isLinked)
+            if (consensus != null)
+            {
+                var project = consensus.projectKey?.Trim();
+                if (PurrTransport.PublicProject(project))
+                {
+                    var source = project == PurrServicesProjectLink.projectKey
+                        ? (PurrServicesProjectLink.projectName ?? PurrServicesProjectLink.projectId ?? "Linked project") +
+                            (editorProfile ? " (Editor)" : " (Editor & builds)")
+                        : "Runtime override";
+                    ProjectRow(new GUIContent("Project", "Hosted consensus rooms belong to this project."), source);
+                    if (editorProfile && !PurrServicesProjectLink.isBuildLinked)
+                        EditorGUILayout.HelpBox("Player builds need their own project link or a public key at runtime.", MessageType.Warning);
+                    return;
+                }
+                EditorGUILayout.HelpBox(PurrTransport.ConsensusSetup, MessageType.Warning);
+            }
+            else if (PurrServicesProjectLink.isLinked)
             {
                 var name = PurrServicesProjectLink.projectName ?? PurrServicesProjectLink.projectId;
                 var where = editorProfile ? "Editor" : "Editor & builds";
                 var buildName = PurrServicesProjectLink.buildProjectName ?? PurrServicesProjectLink.buildProjectId;
-                var tooltip = (relayFree
-                                  ? "Relay rooms belong to this PurrNet project: free with unlimited players (fair use), "
-                                  : "Relay rooms belong to this PurrNet project: metered, ") +
-                              "isolated from every other project, and shown live on its dashboard.";
+                var tooltip = "PurrRelay is free in development and production. " +
+                              (relayFree ? "Players and relay traffic are unlimited under fair use. " : "") +
+                              "Rooms are isolated to this project and shown live on its dashboard.";
                 if (editorProfile)
                     tooltip += PurrServicesProjectLink.isBuildLinked
                         ? $" Builds use \"{buildName}\"."
-                        : " Builds have no project linked yet.";
+                        : " Link a project in Player Builds before shipping.";
                 ProjectRow(new GUIContent("Project", tooltip), $"{name}  ({where})");
                 return;
             }
-
-            if (editorProfile && PurrServicesProjectLink.isBuildLinked)
+            else if (editorProfile && PurrServicesProjectLink.isBuildLinked)
             {
                 var buildName = PurrServicesProjectLink.buildProjectName ?? PurrServicesProjectLink.buildProjectId;
                 ProjectRow(new GUIContent("Project",
@@ -80,11 +94,13 @@ namespace PurrNet.Editor
                     $"Test relay (Editor)  ·  builds: {buildName}");
                 return;
             }
-
-            EditorGUILayout.HelpBox(relayFree
-                    ? "Limited mode: test relay only, not for production. Link a free project to ship (unlimited players, fair use)."
-                    : "Limited mode: test relay only, not for production. Link a free PurrNet project before you ship.",
-                MessageType.Warning);
+            else
+            {
+                EditorGUILayout.HelpBox(
+                    "This profile uses the shared test relay. Link a free project in Player Builds for production." +
+                    (relayFree ? " Players and relay traffic are unlimited under fair use." : ""),
+                    MessageType.Info);
+            }
 
             var installed = PurrPackageQuickInstall.IsInstalled(PackageName);
             var playing = EditorApplication.isPlayingOrWillChangePlaymode;

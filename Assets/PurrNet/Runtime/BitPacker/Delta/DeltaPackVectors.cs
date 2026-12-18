@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using PurrNet.Modules;
 using UnityEngine;
 
@@ -5,21 +6,22 @@ namespace PurrNet.Packing
 {
     public static class DeltaPackVectors
     {
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private static unsafe bool BitsEqual(float a, float b) => *(uint*)&a == *(uint*)&b;
+
         [UsedByIL]
         private static bool WriteVector2(BitPacker packer, Vector2 oldvalue, Vector2 newvalue)
         {
-            int flagPos = packer.AdvanceBits(1);
-            bool wasChanged;
+            if (BitsEqual(oldvalue.x, newvalue.x) && BitsEqual(oldvalue.y, newvalue.y))
+            {
+                packer.WriteBit(false);
+                return false;
+            }
 
-            wasChanged = DeltaPacker<float>.Write(packer, oldvalue.x, newvalue.x);
-            wasChanged = DeltaPacker<float>.Write(packer, oldvalue.y, newvalue.y) || wasChanged;
-
-            packer.WriteAt(flagPos, wasChanged);
-
-            if (!wasChanged)
-                packer.SetBitPosition(flagPos + 1);
-
-            return wasChanged;
+            packer.WriteBit(true);
+            FloatPacking.WriteSingle(packer, oldvalue.x, newvalue.x);
+            FloatPacking.WriteSingle(packer, oldvalue.y, newvalue.y);
+            return true;
         }
 
         [UsedByIL]
@@ -27,8 +29,8 @@ namespace PurrNet.Packing
         {
             if (packer.ReadBit())
             {
-                DeltaPacker<float>.Read(packer, oldvalue.x, ref value.x);
-                DeltaPacker<float>.Read(packer, oldvalue.y, ref value.y);
+                FloatPacking.ReadSingle(packer, oldvalue.x, ref value.x);
+                FloatPacking.ReadSingle(packer, oldvalue.y, ref value.y);
             }
             else value = oldvalue;
         }
@@ -36,30 +38,27 @@ namespace PurrNet.Packing
         [UsedByIL]
         private static bool WriteVector3(BitPacker packer, Vector3 oldvalue, Vector3 newvalue)
         {
-            int flagPos = packer.AdvanceBits(1);
-            bool hasChanged;
+            if (BitsEqual(oldvalue.x, newvalue.x) && BitsEqual(oldvalue.y, newvalue.y) && BitsEqual(oldvalue.z, newvalue.z))
+            {
+                packer.WriteBit(false);
+                return false;
+            }
 
-            hasChanged = DeltaPacker<float>.Write(packer, oldvalue.x, newvalue.x);
-            hasChanged = DeltaPacker<float>.Write(packer, oldvalue.y, newvalue.y) || hasChanged;
-            hasChanged = DeltaPacker<float>.Write(packer, oldvalue.z, newvalue.z) || hasChanged;
-
-            packer.WriteAt(flagPos, hasChanged);
-
-            if (!hasChanged)
-                packer.SetBitPosition(flagPos + 1);
-            return hasChanged;
+            packer.WriteBit(true);
+            FloatPacking.WriteSingle(packer, oldvalue.x, newvalue.x);
+            FloatPacking.WriteSingle(packer, oldvalue.y, newvalue.y);
+            FloatPacking.WriteSingle(packer, oldvalue.z, newvalue.z);
+            return true;
         }
 
         [UsedByIL]
         private static void ReadVector3(BitPacker packer, Vector3 oldvalue, ref Vector3 value)
         {
-            bool hasChanged = packer.ReadBit();
-
-            if (hasChanged)
+            if (packer.ReadBit())
             {
-                DeltaPacker<float>.Read(packer, oldvalue.x, ref value.x);
-                DeltaPacker<float>.Read(packer, oldvalue.y, ref value.y);
-                DeltaPacker<float>.Read(packer, oldvalue.z, ref value.z);
+                FloatPacking.ReadSingle(packer, oldvalue.x, ref value.x);
+                FloatPacking.ReadSingle(packer, oldvalue.y, ref value.y);
+                FloatPacking.ReadSingle(packer, oldvalue.z, ref value.z);
             }
             else value = oldvalue;
         }
@@ -67,35 +66,30 @@ namespace PurrNet.Packing
         [UsedByIL]
         private static bool WriteVector3(BitPacker packer, Vector3Int oldvalue, Vector3Int newvalue)
         {
-            int flagPos = packer.AdvanceBits(1);
-            bool hasChanged;
+            if (oldvalue.x == newvalue.x && oldvalue.y == newvalue.y && oldvalue.z == newvalue.z)
+            {
+                packer.WriteBit(false);
+                return false;
+            }
 
-            hasChanged = DeltaPacker<int>.Write(packer, oldvalue.x, newvalue.x);
-            hasChanged = DeltaPacker<int>.Write(packer, oldvalue.y, newvalue.y) || hasChanged;
-            hasChanged = DeltaPacker<int>.Write(packer, oldvalue.z, newvalue.z) || hasChanged;
-
-            packer.WriteAt(flagPos, hasChanged);
-
-            if (!hasChanged)
-                packer.SetBitPosition(flagPos + 1);
-            return hasChanged;
+            packer.WriteBit(true);
+            DeltaPackInteger.WriteInt32(packer, oldvalue.x, newvalue.x);
+            DeltaPackInteger.WriteInt32(packer, oldvalue.y, newvalue.y);
+            DeltaPackInteger.WriteInt32(packer, oldvalue.z, newvalue.z);
+            return true;
         }
 
         [UsedByIL]
         private static void ReadVector3(BitPacker packer, Vector3Int oldvalue, ref Vector3Int value)
         {
-            bool hasChanged = packer.ReadBit();
-
-            if (hasChanged)
+            if (packer.ReadBit())
             {
-                int x  = default, y  = default, z = default;
-                DeltaPacker<int>.Read(packer, oldvalue.x, ref x);
-                DeltaPacker<int>.Read(packer, oldvalue.y, ref y);
-                DeltaPacker<int>.Read(packer, oldvalue.z, ref z);
+                int x = default, y = default, z = default;
+                DeltaPackInteger.ReadInt32(packer, oldvalue.x, ref x);
+                DeltaPackInteger.ReadInt32(packer, oldvalue.y, ref y);
+                DeltaPackInteger.ReadInt32(packer, oldvalue.z, ref z);
 
-                value.x = x;
-                value.y = y;
-                value.z = z;
+                value = new Vector3Int(x, y, z);
             }
             else value = oldvalue;
         }
@@ -103,31 +97,30 @@ namespace PurrNet.Packing
         [UsedByIL]
         private static bool WriteVector4(BitPacker packer, Vector4 oldvalue, Vector4 newvalue)
         {
-            int flagPos = packer.AdvanceBits(1);
-            bool isEqual;
+            if (BitsEqual(oldvalue.x, newvalue.x) && BitsEqual(oldvalue.y, newvalue.y) &&
+                BitsEqual(oldvalue.z, newvalue.z) && BitsEqual(oldvalue.w, newvalue.w))
+            {
+                packer.WriteBit(false);
+                return false;
+            }
 
-            isEqual = DeltaPacker<float>.Write(packer, oldvalue.x, newvalue.x);
-            isEqual = DeltaPacker<float>.Write(packer, oldvalue.y, newvalue.y) || isEqual;
-            isEqual = DeltaPacker<float>.Write(packer, oldvalue.z, newvalue.z) || isEqual;
-            isEqual = DeltaPacker<float>.Write(packer, oldvalue.w, newvalue.w) || isEqual;
-
-            packer.WriteAt(flagPos, isEqual);
-            if (!isEqual)
-                packer.SetBitPosition(flagPos + 1);
-            return isEqual;
+            packer.WriteBit(true);
+            FloatPacking.WriteSingle(packer, oldvalue.x, newvalue.x);
+            FloatPacking.WriteSingle(packer, oldvalue.y, newvalue.y);
+            FloatPacking.WriteSingle(packer, oldvalue.z, newvalue.z);
+            FloatPacking.WriteSingle(packer, oldvalue.w, newvalue.w);
+            return true;
         }
 
         [UsedByIL]
         private static void ReadVector4(BitPacker packer, Vector4 oldvalue, ref Vector4 value)
         {
-            bool hasChanged = packer.ReadBit();
-
-            if (hasChanged)
+            if (packer.ReadBit())
             {
-                DeltaPacker<float>.Read(packer, oldvalue.x, ref value.x);
-                DeltaPacker<float>.Read(packer, oldvalue.y, ref value.y);
-                DeltaPacker<float>.Read(packer, oldvalue.z, ref value.z);
-                DeltaPacker<float>.Read(packer, oldvalue.w, ref value.w);
+                FloatPacking.ReadSingle(packer, oldvalue.x, ref value.x);
+                FloatPacking.ReadSingle(packer, oldvalue.y, ref value.y);
+                FloatPacking.ReadSingle(packer, oldvalue.z, ref value.z);
+                FloatPacking.ReadSingle(packer, oldvalue.w, ref value.w);
             }
             else value = oldvalue;
         }
@@ -135,31 +128,30 @@ namespace PurrNet.Packing
         [UsedByIL]
         private static bool WriteQuaternion(BitPacker packer, Quaternion oldvalue, Quaternion newvalue)
         {
-            int flagPos = packer.AdvanceBits(1);
-            bool isEqual;
+            if (BitsEqual(oldvalue.x, newvalue.x) && BitsEqual(oldvalue.y, newvalue.y) &&
+                BitsEqual(oldvalue.z, newvalue.z) && BitsEqual(oldvalue.w, newvalue.w))
+            {
+                packer.WriteBit(false);
+                return false;
+            }
 
-            isEqual = DeltaPacker<float>.Write(packer, oldvalue.x, newvalue.x);
-            isEqual = DeltaPacker<float>.Write(packer, oldvalue.y, newvalue.y) || isEqual;
-            isEqual = DeltaPacker<float>.Write(packer, oldvalue.z, newvalue.z) || isEqual;
-            isEqual = DeltaPacker<float>.Write(packer, oldvalue.w, newvalue.w) || isEqual;
-
-            packer.WriteAt(flagPos, isEqual);
-            if (!isEqual)
-                packer.SetBitPosition(flagPos + 1);
-            return isEqual;
+            packer.WriteBit(true);
+            FloatPacking.WriteSingle(packer, oldvalue.x, newvalue.x);
+            FloatPacking.WriteSingle(packer, oldvalue.y, newvalue.y);
+            FloatPacking.WriteSingle(packer, oldvalue.z, newvalue.z);
+            FloatPacking.WriteSingle(packer, oldvalue.w, newvalue.w);
+            return true;
         }
 
         [UsedByIL]
         private static void ReadQuaternion(BitPacker packer, Quaternion oldvalue, ref Quaternion value)
         {
-            bool hasChanged = packer.ReadBit();
-
-            if (hasChanged)
+            if (packer.ReadBit())
             {
-                DeltaPacker<float>.Read(packer, oldvalue.x, ref value.x);
-                DeltaPacker<float>.Read(packer, oldvalue.y, ref value.y);
-                DeltaPacker<float>.Read(packer, oldvalue.z, ref value.z);
-                DeltaPacker<float>.Read(packer, oldvalue.w, ref value.w);
+                FloatPacking.ReadSingle(packer, oldvalue.x, ref value.x);
+                FloatPacking.ReadSingle(packer, oldvalue.y, ref value.y);
+                FloatPacking.ReadSingle(packer, oldvalue.z, ref value.z);
+                FloatPacking.ReadSingle(packer, oldvalue.w, ref value.w);
             }
             else value = oldvalue;
         }

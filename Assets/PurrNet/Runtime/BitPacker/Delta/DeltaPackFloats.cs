@@ -58,17 +58,53 @@ namespace PurrNet.Packing
                 return false;
             }
 
-            packer.WriteBit(true);
             ulong zigzag = PackingIntegers.ZigzagEncode((long)(newBits - oldBits));
             int bitCount = 64 - PackingIntegers.CountLeadingZeroBits(zigzag);
-            packer.WriteBits((ulong)(bitCount - 1), 6);
-            packer.WriteBits(zigzag, (byte)bitCount);
+            ulong prefix = 1UL | ((ulong)(uint)(bitCount - 1) << 1);
+            if (bitCount <= 57)
+            {
+                packer.WriteBits(prefix | (zigzag << 7), (byte)(bitCount + 7));
+            }
+            else
+            {
+                packer.WriteBits(prefix | (zigzag << 7), 64);
+                packer.WriteBits(zigzag >> 57, (byte)(bitCount - 57));
+            }
             return true;
         }
 
         [UsedByIL]
         private static unsafe void ReadDouble(BitPacker packer, double oldvalue, ref double value)
         {
+            if (packer.HasReadableBits(64))
+            {
+                ulong word = packer.PeekBitsWithoutChecks(64);
+                if ((word & 1UL) == 0)
+                {
+                    packer.SkipBitsWithoutChecks(1);
+                    value = oldvalue;
+                    return;
+                }
+
+                int bitCount = (int)((word >> 1) & 63UL) + 1;
+                ulong zigzag;
+                if (bitCount <= 57)
+                {
+                    zigzag = (word >> 7) & ((1UL << bitCount) - 1);
+                    packer.SkipBitsWithoutChecks(bitCount + 7);
+                }
+                else
+                {
+                    packer.SkipBitsWithoutChecks(7);
+                    zigzag = packer.ReadBits((byte)bitCount);
+                }
+
+                ulong diff = (ulong)PackingIntegers.ZigzagDecode(zigzag);
+                ulong newBits = *(ulong*)&oldvalue + diff;
+                value = *(double*)&newBits;
+                return;
+            }
+
             if (packer.ReadBit())
             {
                 int bitCount = (int)packer.ReadBits(6) + 1;

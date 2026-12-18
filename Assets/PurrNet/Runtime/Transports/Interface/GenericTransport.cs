@@ -19,6 +19,12 @@ namespace PurrNet.Transports
         /// </summary>
         public virtual bool isPinging { get; private set; }
 
+        /// <summary>
+        /// True while the server has been reached and only the last part of connecting is left, which always ends by
+        /// itself. A transfer to a new server does not start such a connection over.
+        /// </summary>
+        internal virtual bool isFinishingConnection => false;
+
         internal Func<bool> externalPump;
 
         internal bool isPumpedExternally => externalPump != null && externalPump();

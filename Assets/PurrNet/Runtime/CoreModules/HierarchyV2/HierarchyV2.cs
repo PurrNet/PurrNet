@@ -165,6 +165,10 @@ namespace PurrNet.Modules
             _nextId = default;
             _isDisposed = false;
 
+            // Enable() only does this for a hierarchy that started as the server's.
+            if (_enabled)
+                SubscribeSpawnFlush();
+
             // catch up with the server's next id
             for (var i = 0; i < _spawnedIdentities.Count; i++)
             {
@@ -174,6 +178,10 @@ namespace PurrNet.Modules
 
                 if (identity.id.HasValue && identity.id.Value.id.value >= _nextId)
                     _nextId = identity.id.Value.id.value + 1;
+
+                // A player that comes back keeps counting after the objects it already spawned.
+                if (identity.id.HasValue && !identity.id.Value.scope.isServer)
+                    _playersManager.RegisterKnownClientId(identity.id.Value);
 
                 identity.ClearObservers();
             }
@@ -369,10 +377,7 @@ namespace PurrNet.Modules
             _scenePlayers.onPlayerUnloadedScene += OnPlayerUnloadedScene;
             _playersManager.onNetworkIDReceived += OnNetworkIDReceived;
             if (_asServer)
-            {
-                _playersManager.onBeforeReliableOrderedSend += FlushDeferredSpawns;
-                _manager.onBeforeServerRpc += FlushDeferredSpawns;
-            }
+                SubscribeSpawnFlush();
 
             Init();
 
@@ -380,15 +385,27 @@ namespace PurrNet.Modules
             _playersManager.Subscribe<SpawnPacket>(OnSpawnPacket);
             _playersManager.Subscribe<DespawnPacket>(OnDespawnPacket);
             _playersManager.Subscribe<FinishSpawnPacket>(OnFinishSpawnPacket);
+            _playersManager.Subscribe<FinishSpawnPacketBatch>(OnFinishSpawnPacketBatch);
             _playersManager.Subscribe<AsyncSpawnReadyPacket>(OnAsyncSpawnReadyPacket);
             _playersManager.Subscribe<SceneSpawnReconcilePacket>(OnSceneSpawnReconcilePacket);
             _playersManager.Subscribe<ChangeParentPacket>(OnParentChangedPacket);
+        }
+
+        // Spawns are sent at the end of the tick; anything reliable-ordered sent before that flushes them first.
+        private void SubscribeSpawnFlush()
+        {
+            _playersManager.onBeforeReliableOrderedSend -= FlushDeferredSpawns;
+            _manager.onBeforeServerRpc -= FlushDeferredSpawns;
+            _playersManager.onBeforeReliableOrderedSend += FlushDeferredSpawns;
+            _manager.onBeforeServerRpc += FlushDeferredSpawns;
         }
 
         private void Init()
         {
             if (_playersManager.lastNid.HasValue)
                 OnNetworkIDReceived(_playersManager.lastNid.Value);
+            // Runs again on a transfer to a new server.
+            _playersManager.onLocalPlayerReceivedID -= OnPlayerReceivedID;
             if (_playersManager.localPlayerId.HasValue)
                 OnPlayerReceivedID(_playersManager.localPlayerId.Value);
             else _playersManager.onLocalPlayerReceivedID += OnPlayerReceivedID;
@@ -422,6 +439,7 @@ namespace PurrNet.Modules
             _playersManager.Unsubscribe<SpawnPacket>(OnSpawnPacket);
             _playersManager.Unsubscribe<DespawnPacket>(OnDespawnPacket);
             _playersManager.Unsubscribe<FinishSpawnPacket>(OnFinishSpawnPacket);
+            _playersManager.Unsubscribe<FinishSpawnPacketBatch>(OnFinishSpawnPacketBatch);
             _playersManager.Unsubscribe<AsyncSpawnReadyPacket>(OnAsyncSpawnReadyPacket);
             _playersManager.Unsubscribe<SceneSpawnReconcilePacket>(OnSceneSpawnReconcilePacket);
             _playersManager.Unsubscribe<ChangeParentPacket>(OnParentChangedPacket);
@@ -1033,6 +1051,24 @@ namespace PurrNet.Modules
                 }
             }
 #endif
+        }
+
+        private void OnFinishSpawnPacketBatch(PlayerID player, FinishSpawnPacketBatch data, bool asServer)
+        {
+            using (data)
+            {
+                if (data.sceneId != _sceneId || data.packetIds.isDisposed)
+                    return;
+
+                for (int i = 0; i < data.packetIds.Count; i++)
+                {
+                    OnFinishSpawnPacket(player, new FinishSpawnPacket
+                    {
+                        sceneId = data.sceneId,
+                        packetIdx = data.packetIds[i]
+                    }, asServer);
+                }
+            }
         }
 
         private void OnFinishSpawnPacket(PlayerID player, FinishSpawnPacket data, bool asServer)
@@ -4252,12 +4288,24 @@ namespace PurrNet.Modules
 
             if (!_asServer)
             {
-                for (var i = 0; i < _toCompleteNextFrame.Count; i++)
+                if (_toCompleteNextFrame.Count == 1)
                 {
                     _playersManager.SendToServer(new FinishSpawnPacket
                     {
                         sceneId = _sceneId,
-                        packetIdx = _toCompleteNextFrame[i]
+                        packetIdx = _toCompleteNextFrame[0]
+                    });
+                }
+                else
+                {
+                    using var ids = DisposableList<SpawnID>.Create(_toCompleteNextFrame.Count);
+                    for (var i = 0; i < _toCompleteNextFrame.Count; i++)
+                        ids.Add(_toCompleteNextFrame[i]);
+
+                    _playersManager.SendToServer(new FinishSpawnPacketBatch
+                    {
+                        sceneId = _sceneId,
+                        packetIds = ids
                     });
                 }
 
@@ -4282,9 +4330,9 @@ namespace PurrNet.Modules
                     _readyAsyncObservers.Remove(toComplete);
             }
 
-            for (var i = 0; i < _completeOrder.Count; i++)
+            if (_completeOrder.Count == 1)
             {
-                var key = _completeOrder[i];
+                var key = _completeOrder[0];
                 var targets = _completeTargets[key];
                 var packet = new FinishSpawnPacket
                 {
@@ -4298,10 +4346,73 @@ namespace PurrNet.Modules
                     _playersManager.Send(targets, packet);
                 ListPool<PlayerID>.Destroy(targets);
             }
+            else
+            {
+                // Batch consecutive keys targeting the exact same player set into one FinishSpawnPacketBatch.
+                int i = 0;
+                while (i < _completeOrder.Count)
+                {
+                    var firstTargets = _completeTargets[_completeOrder[i]];
+                    int runEnd = i + 1;
+                    while (runEnd < _completeOrder.Count &&
+                           PlayerListsEqual(firstTargets, _completeTargets[_completeOrder[runEnd]]))
+                    {
+                        runEnd++;
+                    }
+
+                    int runLen = runEnd - i;
+                    if (runLen == 1)
+                    {
+                        var packet = new FinishSpawnPacket
+                        {
+                            sceneId = _sceneId,
+                            packetIdx = _completeOrder[i]
+                        };
+                        if (firstTargets.Count == 1)
+                            _playersManager.Send(firstTargets[0], packet);
+                        else
+                            _playersManager.Send(firstTargets, packet);
+                    }
+                    else
+                    {
+                        using var ids = DisposableList<SpawnID>.Create(runLen);
+                        for (int k = i; k < runEnd; k++)
+                            ids.Add(_completeOrder[k]);
+
+                        var batch = new FinishSpawnPacketBatch
+                        {
+                            sceneId = _sceneId,
+                            packetIds = ids
+                        };
+                        if (firstTargets.Count == 1)
+                            _playersManager.Send(firstTargets[0], batch);
+                        else
+                            _playersManager.Send(firstTargets, batch);
+                    }
+
+                    for (int k = i; k < runEnd; k++)
+                        ListPool<PlayerID>.Destroy(_completeTargets[_completeOrder[k]]);
+
+                    i = runEnd;
+                }
+            }
 
             _completeTargets.Clear();
             _completeOrder.Clear();
             _toCompleteNextFrame.Clear();
+        }
+
+        private static bool PlayerListsEqual(List<PlayerID> a, List<PlayerID> b)
+        {
+            int count = a.Count;
+            if (count != b.Count)
+                return false;
+            for (int i = 0; i < count; i++)
+            {
+                if (a[i] != b[i])
+                    return false;
+            }
+            return true;
         }
 
         private void CatchupClient(PlayerID playerId)

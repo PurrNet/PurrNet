@@ -394,6 +394,43 @@ namespace PurrNet.Tests
             }
         }
 
+        [TestCase(false, false)]
+        [TestCase(true, false)]
+        [TestCase(true, true)]
+        public void ReliableOrdered_TimedOutBurstProbesBeforeResendingTheWindow(bool loseBurst, bool loseProbes)
+        {
+            const int count = 32;
+            bool drop = loseBurst;
+            using var pair = new Pair(0, clientDrops: size => drop && size >= 900);
+            var payload = new byte[900];
+            for (int i = 4; i < payload.Length; ++i)
+                payload[i] = (byte)(i - 4);
+            for (int sequence = 0; sequence < count; ++sequence)
+            {
+                BitConverter.TryWriteBytes(payload.AsSpan(), sequence);
+                pair.ServerPeer.Send(payload, DeliveryMethod.ReliableOrdered);
+                for (int i = 4; i < payload.Length; ++i)
+                    ++payload[i];
+            }
+
+            pair.Server.ManualUpdate(1);
+            pair.Client.PollEvents();
+            Assert.AreEqual(loseBurst ? 0 : count, pair.ClientListener.Sequences.Count);
+            drop = loseProbes;
+            long before = pair.Server.Statistics.PacketsSent;
+            // Hold the receiver's ACK until after the sender's initial 27 ms timeout.
+            Thread.Sleep(50);
+            pair.Server.ManualUpdate(1);
+            Assert.AreEqual(2, pair.Server.Statistics.PacketsSent - before);
+            Assert.Zero(pair.Server.Statistics.RepairsSent);
+            pair.Client.PollEvents();
+            drop = false;
+            Assert.IsTrue(pair.Drain(count, 5000));
+            for (int i = 0; i < 10; ++i)
+                pair.Pump();
+            AssertExactlyOnceInOrder(pair, count);
+        }
+
         // Loss protection must cost nothing while nothing is lost: one datagram per message.
         [Test]
         public void ReliableOrdered_SendsNoExtraPacketsOnACleanPath()

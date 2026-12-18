@@ -22,7 +22,9 @@
 
 ---
 
-PurrNet is our attempt at the purrfect networking solution for Unity. The framework is **MIT licensed and open source**, with no seat licenses, no CCU tax and no revenue share. Ship a commercial game with it and we ask nothing in return.
+PurrNet is a **free, open-source multiplayer networking library for Unity** under the [MIT license](LICENSE). Ship commercial games without license fees, per-player charges or revenue sharing.
+
+[PurrRelay, PurrVoice and PurrBackend](https://purrnet.dev/free) are free in development and production. There’s no cap on your player base and no subscription or usage fees.
 
 You write Unity code. PurrNet makes it multiplayer.
 
@@ -67,7 +69,8 @@ Coming from another solution? We have [migration guides](https://purrnet.dev/doc
 | ---------------------------- | -------------------------------------------------------------------------------------------------------- |
 | **Unity-native spawning**    | `Instantiate()` and `Destroy()` just work. Drag prefabs into the scene and they spawn too.                 |
 | **Zero-ceremony RPCs**       | Mark a method with an attribute. Static, generic, awaitable and coroutine RPCs all supported.               |
-| **Network Rules**            | Per-object policy for who may spawn, despawn, own, observe and call. Server-strict or client-convenient, your call, no code changes. |
+| **Network Rules**            | Choose who can spawn objects or transfer ownership. Your server code validates gameplay requests. |
+| **Scene setup**              | PurrNet records scene root order automatically. For roots created in code, follow the [scene setup guide](https://purrnet.dev/docs/systems-and-modules/network-manager/network-rules#include-instantiated-scene-objects). |
 | **Network Modules**          | Compose networked behaviour out of nestable, reusable, generic modules. Every built-in feature is one.      |
 | **Client-side prediction**   | [PurrDiction](https://purrnet.dev/docs/client-side-prediction) gives you rollback prediction with optional determinism.            |
 | **Reconnection built in**    | Cookie-based identity so players come back to their own state instead of a fresh spawn.                    |
@@ -84,10 +87,23 @@ Coming from another solution? We have [migration guides](https://purrnet.dev/doc
 - Unity Transport (UTP)
 - Nakama
 - Local (no socket)
-- PurrTransport (our relay: free for development, and self-hostable for free if you'd rather run it yourself), with optional direct WebRTC P2P
+- [PurrTransport](https://purrnet.dev/docs/systems-and-modules/transports/purr-transport) supports PurrRelay, self-hosted relays and optional direct peer-to-peer connections. Link a free project in the **Player Builds** profile for unlimited production relay traffic. Unlinked profiles use the shared test relay.
 - Composite (allows multiple transports at once)
 
-There's also an Edgegap addon if you want managed server deployment.
+#### Consensus preview for PurrNet Cheetah
+
+With Cheetah installed, a new PurrTransport defaults to **Hosting Mode → Consensus**.
+Existing scenes and prefabs keep their selection. Without Cheetah, new transports
+default to **Player Hosted**.
+
+Consensus requires a compatible game build and a separate consensus relay.
+The default **PurrLay URL** points to `http://127.0.0.1:8080/` on your machine.
+Hosted access is restricted during the pilot. For the shared relay or a game
+that uses server RPCs, select **Player Hosted**.
+
+In Consensus, `StartHost()` starts the clock immediately and the creator plays
+as a client. Other players use `StartClient()` to join or reclaim their seat
+after a disconnect. Put any wait for more players in your game logic.
 
 ### Spawning and Despawning
 

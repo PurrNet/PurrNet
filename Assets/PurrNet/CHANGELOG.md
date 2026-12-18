@@ -1,3 +1,220 @@
+# [1.27.0-beta.14](https://github.com/PurrNet/PurrNet/compare/v1.27.0-beta.13...v1.27.0-beta.14) (2026-12-18)
+
+
+### Bug Fixes
+
+* a client moving to a new host rejoins its relay room, not one Local Discovery finds ([45f0f25](https://github.com/PurrNet/PurrNet/commit/45f0f25b8f36ebb1b863d5b47d1fb1deaa37ba51))
+* a client that moves to a promoted host takes its movement at once ([c32b805](https://github.com/PurrNet/PurrNet/commit/c32b805790a714f7682b5d440a1cf9f217609436))
+* a host migration roster settles once ([554712a](https://github.com/PurrNet/PurrNet/commit/554712a1f784fe416df9cab06fa077df16a71cbd))
+* a player still returning keeps its id when the new host is lost too ([e28062b](https://github.com/PurrNet/PurrNet/commit/e28062baabbd8bbf9fbea6b6aeb6acea1b970262))
+* a promoted host gives a new scene an id no loaded scene has ([f1eb6a7](https://github.com/PurrNet/PurrNet/commit/f1eb6a7de408a97b503cdbd0ea7c5baf931faa5c))
+* a promoted host keeps its player id when cookies live with the connection ([f9e6c76](https://github.com/PurrNet/PurrNet/commit/f9e6c764077029cf218cc3973c77421b01d9da69))
+* a promoted host sends a new object before a message about it ([90d967b](https://github.com/PurrNet/PurrNet/commit/90d967b5c229cd917f7b9701960b59676c2ce538))
+* a UDP client gets no message after it leaves ([fa03efd](https://github.com/PurrNet/PurrNet/commit/fa03efdb397581edc4376709cf9b90177a0b117a))
+* players keep one avatar through a host migration ([81df210](https://github.com/PurrNet/PurrNet/commit/81df210f30118777ea5247b533e067e8f1accf33))
+* the transport cannot be replaced while a host migration keeps client state ([85e9cba](https://github.com/PurrNet/PurrNet/commit/85e9cba63ab19f11117036aa52ff1a595cf03286))
+* WebTransport reports a lost connection once its state says Disconnected ([df92543](https://github.com/PurrNet/PurrNet/commit/df9254379d97a375a2f2d2b99512141d92eb0e8d))
+
+# [1.27.0-beta.13](https://github.com/PurrNet/PurrNet/compare/v1.27.0-beta.12...v1.27.0-beta.13) (2026-12-18)
+
+
+### Features
+
+* Local Discovery on PurrTransport, so one machine tests with no room name ([edf6fa2](https://github.com/PurrNet/PurrNet/commit/edf6fa29e8a822b87448404013215160c55958f0))
+
+# [1.27.0-beta.12](https://github.com/PurrNet/PurrNet/compare/v1.27.0-beta.11...v1.27.0-beta.12) (2026-12-17)
+
+
+### Bug Fixes
+
+* share PurrTransport Master Server across both hosting modes ([8c55472](https://github.com/PurrNet/PurrNet/commit/8c5547213ae46157f770a62242d23759efe5e582))
+
+# [1.27.0-beta.11](https://github.com/PurrNet/PurrNet/compare/v1.27.0-beta.10...v1.27.0-beta.11) (2026-12-17)
+
+
+### Bug Fixes
+
+* use the hosted PurrLay URL for new Consensus transports ([2561b24](https://github.com/PurrNet/PurrNet/commit/2561b2473ead9921db3c32d638049b837237cbc8))
+
+# [1.27.0-beta.10](https://github.com/PurrNet/PurrNet/compare/v1.27.0-beta.9...v1.27.0-beta.10) (2026-12-17)
+
+
+### Bug Fixes
+
+* a cancelled relay join no longer stops or overwrites the one that replaced it ([8587b7b](https://github.com/PurrNet/PurrNet/commit/8587b7b4d2cd9873d7211116d7c39fda761a1dbe))
+* a cancelled relay room no longer replaces the credentials of the next one ([00fe9df](https://github.com/PurrNet/PurrNet/commit/00fe9dfef2b191d7d4bb6eccdd7b1eff93ae12e7))
+* a client could lose its UDP connection right after it was accepted ([12957d3](https://github.com/PurrNet/PurrNet/commit/12957d3aa5e2af746a94f81ba47b5736a3d7dfc8))
+* a promoted host no longer calls handlers that only asked for client messages ([20666f1](https://github.com/PurrNet/PurrNet/commit/20666f1fde02f8f77d980809d9aece6025156ffb))
+* a refused login ends a transfer, and joining right after leaving one works ([1fd9c2c](https://github.com/PurrNet/PurrNet/commit/1fd9c2cea7e366a74a04ecf2671e6b1312cdf806))
+* a transfer lets slow connections finish, keeps the old match until the new host accepts the login, and ends when the player leaves ([b739355](https://github.com/PurrNet/PurrNet/commit/b7393553f6110b063939559309c0a528c0500029))
+* a transfer waits for a direct connection to resolve, and StopServer during a promotion counts as leaving ([1ac0769](https://github.com/PurrNet/PurrNet/commit/1ac0769239142c0ec41738b5e3339c254f198bbb))
+* joins and leaves are only sent to players who logged in ([ed3bf17](https://github.com/PurrNet/PurrNet/commit/ed3bf178382abd45e194943dce64e9d75e069cb5))
+* report a UDP disconnect once when the client stops inside a message ([67920e3](https://github.com/PurrNet/PurrNet/commit/67920e3794abaaa4270cd1bddaceaf6e90134635))
+* UDP reports the disconnect when the client stops itself ([6a2b741](https://github.com/PurrNet/PurrNet/commit/6a2b741eeec9fe92860fa5a047734944a5a1b28b))
+
+# [1.27.0-beta.9](https://github.com/PurrNet/PurrNet/compare/v1.27.0-beta.8...v1.27.0-beta.9) (2026-12-17)
+
+
+### Features
+
+* report the active UDP, WebRTC or WebSocket link for PurrLay consensus ([c2653e4](https://github.com/PurrNet/PurrNet/commit/c2653e4da6fbf8f5c448382c086658503d9d32e9))
+
+# [1.27.0-beta.8](https://github.com/PurrNet/PurrNet/compare/v1.27.0-beta.7...v1.27.0-beta.8) (2026-12-17)
+
+
+### Performance Improvements
+
+* waiting on a host migration no longer allocates every frame ([566a4a6](https://github.com/PurrNet/PurrNet/commit/566a4a6161d23f2466cdf74eaecc72bab9ca8352))
+
+# [1.27.0-beta.7](https://github.com/PurrNet/PurrNet/compare/v1.27.0-beta.6...v1.27.0-beta.7) (2026-12-17)
+
+
+### Bug Fixes
+
+* recognize PurrNet Cheetah and earlier Simulation packages for Consensus ([bb2e9c8](https://github.com/PurrNet/PurrNet/commit/bb2e9c81664e1cdb6b77c726ccce1cd3180bedbc))
+
+
+### Features
+
+* support optional PurrTransport consensus rooms with Cheetah, defaulting to loopback ([34f803e](https://github.com/PurrNet/PurrNet/commit/34f803ed4d2434997786c071c389a4eb9f7ee550))
+
+# [1.27.0-beta.6](https://github.com/PurrNet/PurrNet/compare/v1.27.0-beta.5...v1.27.0-beta.6) (2026-12-17)
+
+
+### Bug Fixes
+
+* a host promoted over UDP joins its own server instead of the old host's address ([8973f21](https://github.com/PurrNet/PurrNet/commit/8973f214d1e0398ce250bdd327d738b9b42527a7))
+* a transfer waits for a slow login instead of reconnecting every two seconds ([c98edba](https://github.com/PurrNet/PurrNet/commit/c98edba2432651a8b47e8f5b6342adb507253d89))
+* objects on a promoted host tick once per tick and get each player event once ([e0a14a0](https://github.com/PurrNet/PurrNet/commit/e0a14a0c8facbc70b04cc78571d8a87e208ba399))
+* players keep their identity through a host migration without sharing their cookies ([4bb6f87](https://github.com/PurrNet/PurrNet/commit/4bb6f87db5ddad200dbd83ff6e48ad1cc2019b2d))
+* Steam clients can migrate when the host is lost, and a promoted host joins its own server ([30dcc3c](https://github.com/PurrNet/PurrNet/commit/30dcc3c442cee12ab46503efa8d80dd80c95570a))
+
+
+### Features
+
+* a client can refresh its relay host migration credentials after someone else claimed the room ([775e525](https://github.com/PurrNet/PurrNet/commit/775e5253f908a51ad1f280660572367b10800be6))
+
+# [1.27.0-beta.5](https://github.com/PurrNet/PurrNet/compare/v1.27.0-beta.4...v1.27.0-beta.5) (2026-12-17)
+
+
+### Bug Fixes
+
+* a client that moves to a new server reports the scene its NetworkManager started in ([#359](https://github.com/PurrNet/PurrNet/issues/359)) ([9cfaeee](https://github.com/PurrNet/PurrNet/commit/9cfaeee50a99f586e0a115be1385a59060be5bee))
+
+# [1.27.0-beta.4](https://github.com/PurrNet/PurrNet/compare/v1.27.0-beta.3...v1.27.0-beta.4) (2026-12-17)
+
+
+### Bug Fixes
+
+* **editor:** correct production relay guidance and clarify Unity scene setup ([a749ae6](https://github.com/PurrNet/PurrNet/commit/a749ae6ba36d0441b62bdbd83d3048e32df86f79))
+
+# [1.27.0-beta.3](https://github.com/PurrNet/PurrNet/compare/v1.27.0-beta.2...v1.27.0-beta.3) (2026-12-16)
+
+
+### Bug Fixes
+
+* stop retrying occupied relay rooms ([71e1499](https://github.com/PurrNet/PurrNet/commit/71e14990b417c327c17045cf195e5ec27927d2e2))
+
+# [1.27.0-beta.2](https://github.com/PurrNet/PurrNet/compare/v1.27.0-beta.1...v1.27.0-beta.2) (2026-12-14)
+
+
+### Bug Fixes
+
+* explain when an instantiated prefab may be an Addressables copy of a registered one ([dea7778](https://github.com/PurrNet/PurrNet/commit/dea7778e78b79d4dc58696f97b02590222c5d2bb))
+
+# [1.27.0-beta.1](https://github.com/PurrNet/PurrNet/compare/v1.26.2-beta.11...v1.27.0-beta.1) (2026-12-14)
+
+
+### Features
+
+* NetworkManager.ReceiveNow() receives what has arrived without waiting for the manager's next Update ([4c348a7](https://github.com/PurrNet/PurrNet/commit/4c348a7c21e6299bd9ede4686b249a235583b8e4))
+
+## [1.26.2-beta.11](https://github.com/PurrNet/PurrNet/compare/v1.26.2-beta.10...v1.26.2-beta.11) (2026-12-12)
+
+
+### Bug Fixes
+
+* queue oversized RPCs once per recipient when splitting a shared batch ([f39f9f9](https://github.com/PurrNet/PurrNet/commit/f39f9f9d5532f4778118e4cee4fcb979293b7bbf))
+
+
+### Performance Improvements
+
+* probe delayed reliable bursts before resending an entire window ([4e10e60](https://github.com/PurrNet/PurrNet/commit/4e10e601f8254393e2f828c08f13780955c2a3d3))
+* remove sync tick listeners by handle and append repeated observer RPCs directly ([4888441](https://github.com/PurrNet/PurrNet/commit/4888441eb7043b2e002fde89641c8222cae17612))
+* reuse bounded per-peer UDP send buffers across server ticks ([827328d](https://github.com/PurrNet/PurrNet/commit/827328de11dd99fe04ca8835254570cffb95b511))
+* reuse reliable RPC batches across packet boundaries and mixed path MTUs ([c313b3d](https://github.com/PurrNet/PurrNet/commit/c313b3d6dd306984c04c7f68fede7ca99abc8d0c))
+* streamline transform fanout, recovery tracking and unaligned bit copies ([0c12f0c](https://github.com/PurrNet/PurrNet/commit/0c12f0c05dbaa1f8ce1b26b8a98db97bb6971dba))
+
+## [1.26.2-beta.10](https://github.com/PurrNet/PurrNet/compare/v1.26.2-beta.9...v1.26.2-beta.10) (2026-12-10)
+
+
+### Bug Fixes
+
+* Scene objects clearing for memory ([15afc28](https://github.com/PurrNet/PurrNet/commit/15afc28196cc9fd01aa2aabc07311e7ff493fb89))
+
+## [1.26.2-beta.9](https://github.com/PurrNet/PurrNet/compare/v1.26.2-beta.8...v1.26.2-beta.9) (2026-12-10)
+
+
+### Bug Fixes
+
+* Network Transform rest improvements ([f8034a6](https://github.com/PurrNet/PurrNet/commit/f8034a6a3b5a1db4137effe599ae1f92f209e63c))
+
+## [1.26.2-beta.8](https://github.com/PurrNet/PurrNet/compare/v1.26.2-beta.7...v1.26.2-beta.8) (2026-12-09)
+
+
+### Bug Fixes
+
+* patch previous performance improvement bug ([8e84546](https://github.com/PurrNet/PurrNet/commit/8e8454632cdafcb9e85732627d4ca7e28139f445))
+
+## [1.26.2-beta.7](https://github.com/PurrNet/PurrNet/compare/v1.26.2-beta.6...v1.26.2-beta.7) (2026-12-09)
+
+
+### Performance Improvements
+
+* packing improvements ([1a3b00f](https://github.com/PurrNet/PurrNet/commit/1a3b00f914ac1bed96eb588f8c7b10abd54de3da))
+
+## [1.26.2-beta.6](https://github.com/PurrNet/PurrNet/compare/v1.26.2-beta.5...v1.26.2-beta.6) (2026-12-08)
+
+
+### Performance Improvements
+
+* improve PurrTransport auto region time ([adf167d](https://github.com/PurrNet/PurrNet/commit/adf167d791a422dab28a1e86ac2b737cfdb5f4d2))
+
+## [1.26.2-beta.5](https://github.com/PurrNet/PurrNet/compare/v1.26.2-beta.4...v1.26.2-beta.5) (2026-12-08)
+
+
+### Bug Fixes
+
+* stale version and settings ([a1b1243](https://github.com/PurrNet/PurrNet/commit/a1b1243a3ceae1f757c333d10e442e2bfd6cf80c))
+
+## [1.26.2-beta.4](https://github.com/PurrNet/PurrNet/compare/v1.26.2-beta.3...v1.26.2-beta.4) (2026-12-08)
+
+
+### Bug Fixes
+
+* unity 7 ([4acf2e6](https://github.com/PurrNet/PurrNet/commit/4acf2e618fbee68678f3856c7d013427602a007d))
+
+## [1.26.2-beta.3](https://github.com/PurrNet/PurrNet/compare/v1.26.2-beta.2...v1.26.2-beta.3) (2026-12-06)
+
+
+### Bug Fixes
+
+* don't log when a Steam peer has already closed the connection ([ab03342](https://github.com/PurrNet/PurrNet/commit/ab0334253b3561c448506aa13c9bf07a3c3ec884))
+
+## [1.26.2-beta.2](https://github.com/PurrNet/PurrNet/compare/v1.26.2-beta.1...v1.26.2-beta.2) (2026-12-06)
+
+
+### Bug Fixes
+
+* add NetworkRules.SetSceneCleanupModeOnDisconnect ([e1beefa](https://github.com/PurrNet/PurrNet/commit/e1beefaf4fd894646c6f09bedf18d2b5b45cda4f))
+
+## [1.26.2-beta.1](https://github.com/PurrNet/PurrNet/compare/v1.26.1...v1.26.2-beta.1) (2026-12-02)
+
+
+### Bug Fixes
+
+* Strip edgegap ([b253464](https://github.com/PurrNet/PurrNet/commit/b25346499af524e90c1f641388b7f4f7021687ea))
+
 ## [1.26.1](https://github.com/PurrNet/PurrNet/compare/v1.26.0...v1.26.1) (2026-12-02)
 
 

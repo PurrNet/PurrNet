@@ -1,5 +1,6 @@
 using UnityEngine;
 using PurrNet.Logging;
+using PurrNet.Modules;
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -78,7 +79,7 @@ namespace PurrNet
     }
 
     [Serializable]
-    public partial class SyncList<T> : NetworkModule, IList<T>, ISerializationCallbackReceiver, ITick
+    public partial class SyncList<T> : NetworkModule, IList<T>, ISerializationCallbackReceiver, ITickListener
     {
         [SerializeField] private bool _ownerAuth;
 
@@ -119,16 +120,50 @@ namespace PurrNet
 
         private List<SyncListChange<T>> _pendingChanges = new();
         private float _lastSendTime;
-        private bool _wasLastDirty;
         private bool _isDirty;
+        private TickManager _subscribedTicker;
+        private int _tickHandle;
+
+        private void SubscribeToTickManager()
+        {
+            if (_subscribedTicker != null || !parent)
+                return;
+
+            var ticker = networkManager ? networkManager.tickModule : null;
+            if (ticker == null)
+                return;
+
+            _subscribedTicker = ticker;
+            _tickHandle = ticker.AddModuleTick(this);
+        }
+
+        private void UnsubscribeFromTickManager()
+        {
+            if (_subscribedTicker == null)
+                return;
+
+            _subscribedTicker.RemoveModuleTick(_tickHandle, this);
+            _subscribedTicker = null;
+        }
+
+        public override void OnSpawn()
+        {
+            if (_isDirty)
+                SubscribeToTickManager();
+        }
+
+        public override void OnDespawned()
+        {
+            UnsubscribeFromTickManager();
+        }
 
         public override void OnPoolReset()
         {
+            UnsubscribeFromTickManager();
             onChanged = null;
             _pendingChanges.Clear();
             RestoreInitialList();
             _lastSendTime = default;
-            _wasLastDirty = default;
             _isDirty = default;
         }
 
@@ -171,6 +206,8 @@ namespace PurrNet
         {
             _pendingChanges.Add(change);
             _isDirty = true;
+            if (isSpawned)
+                SubscribeToTickManager();
         }
 
         private void CacheInitialList()
@@ -210,7 +247,7 @@ namespace PurrNet
             SendInitialStateToServer(_list);
             _pendingChanges.Clear();
             _isDirty = false;
-            _wasLastDirty = false;
+            UnsubscribeFromTickManager();
         }
 
         public override void OnObserverAdded(PlayerID player, bool isSpawner)
@@ -499,16 +536,19 @@ namespace PurrNet
 
             _pendingChanges.Clear();
             _lastSendTime = Time.time;
-            _wasLastDirty = true;
             _isDirty = false;
+            UnsubscribeFromTickManager();
         }
 
-        public void OnTick(float delta)
+        public void OnTick()
         {
-            if (!_isDirty && !_wasLastDirty)
+            if (!_isDirty || !parent || !IsController(_ownerAuth) || (!isServer && !isClient))
+            {
+                UnsubscribeFromTickManager();
                 return;
+            }
 
-            if (!IsController(_ownerAuth))
+            if (!parent.isFullySpawned)
                 return;
 
             float timeSinceLastSend = Time.time - _lastSendTime;
@@ -516,18 +556,7 @@ namespace PurrNet
             if (timeSinceLastSend < _sendIntervalInSeconds)
                 return;
 
-            if (_isDirty)
-            {
-                FlushPendingChanges();
-            }
-            else if (_wasLastDirty)
-            {
-                if(isServer)
-                    SendInitialStateToAll(_list);
-                else
-                    ForceSendReliable();
-                _wasLastDirty = false;
-            }
+            FlushPendingChanges();
         }
 
         #region RPCs

@@ -405,8 +405,8 @@ public class PlayersBroadcastAuthenticationTests
         var connection = new Connection(1);
         var localPlayer = new PlayerID(17UL, false);
         int received = 0;
-        role.Receive(connection, new PlayerJoinedEvent(localPlayer, connection, null, "local-cookie"));
-        role.Receive(connection, new ServerLoginResponse(localPlayer, new NetworkID(0, localPlayer)));
+        role.Receive(connection, new PlayerJoinedEvent(localPlayer, connection, null, null));
+        role.Receive(connection, new ServerLoginResponse(localPlayer, new NetworkID(0, localPlayer), "local-cookie"));
         role.Promote();
         role.PostPromote();
         Assert.That(role.players.TryGetPlayer(connection, out _), Is.False);

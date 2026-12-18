@@ -10,6 +10,123 @@ using Object = UnityEngine.Object;
 
 namespace PurrNet.Relay.Tests
 {
+    public class AllocationResponseTests
+    {
+        static Exception Failure(long status, string body)
+        {
+            var parse = typeof(PurrTransportUtils).GetMethod("AllocationFailure",
+                BindingFlags.NonPublic | BindingFlags.Static);
+            Assert.NotNull(parse);
+            return (Exception)parse.Invoke(null, new object[] { status, body });
+        }
+
+        [TestCase("room_in_use")]
+        [TestCase("room_already_registered")]
+        public void ConfirmedConflictStopsAfterOneAttempt(string code)
+        {
+            var error = Failure(409, "{\"error\":\"Room already exists\",\"code\":\"" + code + "\"}");
+            Assert.AreEqual(code, ((RelayRefusedException)error).code);
+            var attempts = 0;
+            var result = PurrTransportUtils.Retry<bool>(10, () =>
+            {
+                ++attempts;
+                throw error;
+            });
+            Assert.IsTrue(result.IsFaulted);
+            Assert.AreSame(error, result.Exception.GetBaseException());
+            Assert.AreEqual(1, attempts);
+        }
+
+        [TestCase(502, "{\"error\":\"Room already exists\"}")]
+        [TestCase(502, "{\"error\":\"Room already exists\",\"code\":\"room_in_use\"}")]
+        [TestCase(409, "{\"error\":\"Retry\",\"code\":\"relay_instance_changed\"}")]
+        [TestCase(409, "Room already exists")]
+        public void LegacyAndTransientErrorsStayRetryable(long status, string body)
+        {
+            Assert.IsNotInstanceOf<RelayRefusedException>(Failure(status, body));
+        }
+
+        [Test]
+        public void ExistingUsageRefusalsStillStopRetries()
+        {
+            var error = Failure(403, "{\"error\":\"Cap reached\",\"code\":\"players_exceeded\"}");
+            Assert.AreEqual("players_exceeded", ((RelayRefusedException)error).code);
+        }
+    }
+
+    public class LocalDiscoveryTests
+    {
+        PurrTransport _transport;
+
+        [SetUp]
+        public void SetUp()
+        {
+            _transport = new GameObject("LocalDiscoveryTest").AddComponent<PurrTransport>();
+        }
+
+        [TearDown]
+        public void TearDown()
+        {
+            Object.DestroyImmediate(_transport.gameObject);
+        }
+
+        [Test]
+        public void ANewTransportFindsItsRoomByItself()
+        {
+            Assert.IsTrue(_transport.localDiscovery);
+        }
+
+#if UNITY_EDITOR
+        [Test]
+        public void ThisMachineIsKnownByOneTag()
+        {
+            var machine = Type.GetType("PurrNet.Utils.PurrLocalMachine, PurrNet.Essentials.Runtime");
+            Assert.NotNull(machine);
+            var read = machine.GetMethod("Tag", BindingFlags.Public | BindingFlags.Static);
+            Assert.NotNull(read);
+
+            var tag = (string)read.Invoke(null, null);
+            Assert.NotNull(tag, "the user's folder could not be read or written");
+            StringAssert.IsMatch("^[0-9a-f]{32}$", tag);
+            Assert.AreEqual(tag, (string)read.Invoke(null, null));
+        }
+#endif
+
+        [Test]
+        public void ARoomNameIsUsedAsItIs()
+        {
+            _transport.roomName = "friends";
+            Assert.IsFalse(_transport.localDiscovery);
+            Assert.AreEqual("friends", _transport.roomName);
+        }
+
+        [Test]
+        public void ClearingTheRoomNameChoosesNothing()
+        {
+            _transport.roomName = "";
+            Assert.IsTrue(_transport.localDiscovery);
+
+            _transport.localDiscovery = false;
+            _transport.roomName = null;
+            Assert.IsFalse(_transport.localDiscovery);
+        }
+
+        [Test]
+        public void ACopyKeepsTheChoice()
+        {
+            _transport.localDiscovery = false;
+            var copy = Object.Instantiate(_transport.gameObject);
+            try
+            {
+                Assert.IsFalse(copy.GetComponent<PurrTransport>().localDiscovery);
+            }
+            finally
+            {
+                Object.DestroyImmediate(copy);
+            }
+        }
+    }
+
     public class PurrTransportRelayTests
     {
         sealed class Endpoint
@@ -29,6 +146,7 @@ namespace PurrNet.Relay.Tests
         };
 
         readonly List<Endpoint> _endpoints = new List<Endpoint>();
+        LocalDiscoveryBalancer _discovery;
         string _room;
 #if UNITY_EDITOR
         UnityEditor.InsecureHttpOption _previousHttpOption;
@@ -38,6 +156,7 @@ namespace PurrNet.Relay.Tests
         public void StartRelay()
         {
             LocalRelay.EnsureRunning();
+            _discovery = new LocalDiscoveryBalancer(LocalRelay.balancerUrl);
             typeof(NetworkManager).GetMethod("CalculateHashes", BindingFlags.Static | BindingFlags.NonPublic)
                 .Invoke(null, null);
 #if UNITY_EDITOR
@@ -52,6 +171,7 @@ namespace PurrNet.Relay.Tests
 #if UNITY_EDITOR
             UnityEditor.PlayerSettings.insecureHttpOption = _previousHttpOption;
 #endif
+            _discovery?.Dispose();
             LocalRelay.Stop();
         }
 
@@ -59,6 +179,7 @@ namespace PurrNet.Relay.Tests
         public void SetUp()
         {
             _room = "relay-test-" + Guid.NewGuid().ToString("N");
+            _discovery.Forget();
         }
 
         [UnityTearDown]
@@ -102,6 +223,16 @@ namespace PurrNet.Relay.Tests
             };
 
             _endpoints.Add(endpoint);
+            return endpoint;
+        }
+
+        /// <summary>An endpoint that is given no room name, on a balancer that has Local Discovery.</summary>
+        Endpoint CreateDiscovering(bool asServer)
+        {
+            var endpoint = Create(asServer);
+            endpoint.transport.masterServer = LocalDiscoveryBalancer.url;
+            endpoint.transport.roomName = null;
+            endpoint.transport.localDiscovery = true;
             return endpoint;
         }
 
@@ -154,6 +285,104 @@ namespace PurrNet.Relay.Tests
             for (int i = 0; i < length; i++)
                 data[i] = (byte)(seed * 31 + i * 7);
             return data;
+        }
+
+        // The balancer these tests start is the old one, which has no Local Discovery.
+        [UnityTest]
+        public IEnumerator ABalancerWithoutLocalDiscoverySaysWhatToDo()
+        {
+            var find = typeof(PurrTransportUtils).GetMethod("FindRoom", BindingFlags.NonPublic | BindingFlags.Static);
+            Assert.NotNull(find);
+            var looking = (System.Threading.Tasks.Task<string>)find.Invoke(null,
+                new object[] { LocalRelay.balancerUrl, new string('a', 32), null, false, (Func<bool>)(() => true), null });
+            yield return Pump(() => looking.IsCompleted);
+
+            Assert.IsTrue(looking.IsFaulted, "a balancer without discovery must not be waited on");
+            var refusal = looking.Exception.GetBaseException() as RelayRefusedException;
+            Assert.NotNull(refusal, looking.Exception.GetBaseException().Message);
+            Assert.AreEqual("no_local_discovery", refusal.code);
+            StringAssert.Contains("Room Name", refusal.Message);
+        }
+
+        [UnityTest]
+        public IEnumerator LocalDiscoveryConnectsWithNoRoomName()
+        {
+            var host = CreateDiscovering(true);
+            var client = CreateDiscovering(false);
+
+            yield return StartHost(host);
+            yield return StartClient(host, client);
+
+            Assert.AreEqual(32, host.transport.roomName.Length, "the host makes up its room");
+            Assert.AreEqual(host.transport.roomName, client.transport.roomName, "the client is told which room that is");
+        }
+
+        [UnityTest]
+        public IEnumerator AClientStartedFirstWaitsForItsHost()
+        {
+            var host = CreateDiscovering(true);
+            var client = CreateDiscovering(false);
+
+            client.transport.Connect(null, 0);
+            yield return PumpFor(2.5f);
+            Assert.AreEqual(ConnectionState.Connecting, client.transport.clientState, "a client with no host yet keeps looking");
+            Assert.GreaterOrEqual(_discovery.finds, 2, "and asks again while it waits");
+
+            yield return StartHost(host);
+            yield return Pump(() => client.transport.clientState == ConnectionState.Connected && host.connected.Count == 1);
+            Assert.AreEqual(ConnectionState.Connected, client.transport.clientState, "the waiting client did not find its host");
+            Assert.AreEqual(host.transport.roomName, client.transport.roomName);
+        }
+
+        [UnityTest]
+        public IEnumerator EachHostStartMakesANewRoomItsClientsFollow()
+        {
+            var host = CreateDiscovering(true);
+            var client = CreateDiscovering(false);
+
+            yield return StartHost(host);
+            yield return StartClient(host, client);
+            string first = host.transport.roomName;
+
+            host.transport.StopListening();
+            yield return Pump(() => client.transport.clientState == ConnectionState.Disconnected);
+            Assert.AreEqual(ConnectionState.Disconnected, client.transport.clientState);
+
+            yield return StartHost(host);
+            Assert.AreNotEqual(first, host.transport.roomName, "a host never uses a name twice");
+
+            yield return StartClient(host, client);
+            Assert.AreEqual(host.transport.roomName, client.transport.roomName, "the client joins the room hosted now");
+        }
+
+        [UnityTest]
+        public IEnumerator AStoppedClientStopsLooking()
+        {
+            var client = CreateDiscovering(false);
+
+            client.transport.Connect(null, 0);
+            yield return PumpFor(1.5f);
+            client.transport.Disconnect();
+            int asked = _discovery.finds;
+            yield return PumpFor(3f);
+
+            Assert.AreEqual(ConnectionState.Disconnected, client.transport.clientState);
+            Assert.LessOrEqual(_discovery.finds, asked + 1, "a client that was stopped kept asking for a room");
+        }
+
+        [UnityTest]
+        public IEnumerator WithoutLocalDiscoveryOnTheBalancerTheRoomNameIsUsed()
+        {
+            var host = Create(true);
+            var client = Create(false);
+            host.transport.localDiscovery = true;
+            client.transport.localDiscovery = true;
+
+            yield return StartHost(host);
+            yield return StartClient(host, client);
+
+            Assert.AreEqual(_room, host.transport.roomName);
+            Assert.AreEqual(_room, client.transport.roomName);
         }
 
         [UnityTest]

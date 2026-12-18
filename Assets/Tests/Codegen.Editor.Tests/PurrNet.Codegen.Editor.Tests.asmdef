@@ -3,7 +3,9 @@
     "rootNamespace": "PurrNet.Codegen.Tests",
     "references": [
         "GUID:e909c8f97969c754fad1d4efc08cd558",
-        "GUID:6e20f757a1bae164fa42750dd2b27dcb"
+        "GUID:6e20f757a1bae164fa42750dd2b27dcb",
+        "GUID:affacee0e2df4214f961280c53c0e384",
+        "GUID:5a0ba52ecc0962c45a5f7f93997506a5"
     ],
     "includePlatforms": [
         "Editor"

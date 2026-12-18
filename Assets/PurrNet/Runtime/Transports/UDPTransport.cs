@@ -1,6 +1,5 @@
 using System.Collections.Generic;
 using LiteNetLib;
-using PurrNet.Edgegap.Runtime;
 using PurrNet.Logging;
 using UnityEngine;
 
@@ -10,8 +9,6 @@ namespace PurrNet.Transports
     [DefaultExecutionOrder(-100)]
     public partial class UDPTransport : GenericTransport, ITransport, INetLogger, IHostMigrationPeerEndpointTransport
     {
-        [SerializeField] private AutomaticCloudSetups _automaticCloudSetups;
-
         [Header("Server Settings")]
         [Tooltip("The port which the server will start on, and clients connect.")]
         [SerializeField]
@@ -120,7 +117,6 @@ namespace PurrNet.Transports
         private void Awake()
         {
             NetDebug.Logger = this;
-            SetupCloud();
         }
 
         public bool SupportsChannel(Channel channel)
@@ -130,16 +126,15 @@ namespace PurrNet.Transports
 
         public int GetMTU(Connection target, Channel channel, bool asServer)
         {
-            try
+            if (asServer)
             {
-                if (asServer)
-                    return _connectionToPeer[target].GetMaxSinglePacketSize(ToDeliveryMethod(channel));
-                return _client.FirstPeer.GetMaxSinglePacketSize(ToDeliveryMethod(channel));
-            }
-            catch
-            {
+                if (_connectionToPeer.TryGetValue(target, out var peer) && peer != null)
+                    return peer.GetMaxSinglePacketSize(ToDeliveryMethod(channel));
                 return 1024;
             }
+
+            var serverPeer = _client?.FirstPeer;
+            return serverPeer != null ? serverPeer.GetMaxSinglePacketSize(ToDeliveryMethod(channel)) : 1024;
         }
 
         public bool measuresRoundTripTime => true;
@@ -155,24 +150,6 @@ namespace PurrNet.Transports
         private static int GetRoundTripTime(NetPeer peer)
         {
             return peer != null && peer.HasRoundTripTime ? peer.RoundTripTime : -1;
-        }
-
-        private void SetupCloud()
-        {
-            if (_automaticCloudSetups == null)
-                return;
-
-            if (_automaticCloudSetups.adaptToEdgegap)
-            {
-                var arbitrium = EdgegapUtils.GetArbitrium();
-                if (arbitrium.TryGetPort("UDP", 0, out var port))
-                {
-                    _serverPort = (ushort)port;
-                    _address = "0.0.0.0";
-                    PurrLogger.Log($"Edgegap Auto-Setup: 0.0.0.0:{port}");
-                }
-                else PurrLogger.Log("Edgegap Auto-Setup: No UDP port");
-            }
         }
 
         private void OnEnable()
@@ -195,6 +172,10 @@ namespace PurrNet.Transports
 
             _server = new NetManager(_serverListener)
             {
+                // A tick can enqueue many MTUs per peer before the socket thread drains them.
+                // Keep the common burst peer-local and leave the shared pool for reliable traffic.
+                UnreliableQueueCacheSize = 32,
+                PacketPoolSize = 4096,
                 UnconnectedMessagesEnabled = true,
                 PingInterval = 900,
                 AutoRecycle = true,
@@ -267,6 +248,10 @@ namespace PurrNet.Transports
 
         private void OnClientData(NetPeer peer, NetPacketReader reader, byte channel, DeliveryMethod deliverymethod)
         {
+            // LiteNetLib still hands over the rest of a poll after the client left inside one of its messages.
+            if (!ReferenceEquals(peer, _clientPeer))
+                return;
+
             var data = new ByteData(reader.RawData, reader.UserDataOffset, reader.UserDataSize);
             onDataReceived?.Invoke(new Connection(peer.Id), data, false);
         }
@@ -309,6 +294,8 @@ namespace PurrNet.Transports
             failure = null;
             if (isPromotion)
             {
+                // This peer's own client joins the server it is about to start, not the old host's.
+                _address = "127.0.0.1";
                 if (endpoint.port != 0)
                     _serverPort = endpoint.port;
                 return true;
@@ -326,8 +313,20 @@ namespace PurrNet.Transports
             return true;
         }
 
+        // Set while connected, so a disconnect is reported once.
+        private Connection? _clientConnection;
+
+        // The peer of the current connection. LiteNetLib can still raise events of an earlier one when the client
+        // disconnects inside a message. Compared by reference, since peers to the same address are equal.
+        private NetPeer _clientPeer;
+
         private void OnClientDisconnected(NetPeer peer, DisconnectInfo disconnectinfo)
         {
+            if (!ReferenceEquals(peer, _clientPeer))
+                return;
+
+            _clientPeer = null;
+            _clientConnection = null;
             clientState = ConnectionState.Disconnected;
             TriggerConnectionStateEvent(false);
             var reason = disconnectinfo.Reason switch
@@ -347,7 +346,11 @@ namespace PurrNet.Transports
 
         private void OnClientConnected(NetPeer peer)
         {
+            if (!ReferenceEquals(peer, _clientPeer))
+                return;
+
             var conn = new Connection(peer.Id);
+            _clientConnection = conn;
             clientState = ConnectionState.Connected;
             TriggerConnectionStateEvent(false);
             onConnected?.Invoke(conn, false);
@@ -439,7 +442,7 @@ namespace PurrNet.Transports
                 _client.Start(0);
             else
                 _client.StartInManualMode(0);
-            _client.Connect(ip, port, "PurrNet");
+            _clientPeer = _client.Connect(ip, port, "PurrNet");
             TriggerConnectionStateEvent(false);
         }
 
@@ -453,9 +456,17 @@ namespace PurrNet.Transports
 
             _client.DisconnectAll();
             _client.Stop();
+            _clientPeer = null;
 
             clientState = ConnectionState.Disconnected;
             TriggerConnectionStateEvent(false);
+
+            // With threaded sockets LiteNetLib queues its own disconnect event, and stopping drops that queue.
+            if (_clientConnection is { } conn)
+            {
+                _clientConnection = null;
+                onDisconnected?.Invoke(conn, DisconnectReason.ClientRequest, false);
+            }
         }
 
         [StripInClientOnlyBuild]
@@ -534,7 +545,7 @@ namespace PurrNet.Transports
                 return;
 
             var deliveryMethod = ToDeliveryMethod(method);
-            _client.SendToAll(data.data, data.offset, data.length, deliveryMethod);
+            _client.FirstPeer?.Send(data.data, data.offset, data.length, deliveryMethod);
             RaiseDataSent(default, data, false);
         }
 

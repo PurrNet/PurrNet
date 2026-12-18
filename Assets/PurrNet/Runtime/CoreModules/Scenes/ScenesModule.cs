@@ -112,7 +112,43 @@ namespace PurrNet.Modules
         public IReadOnlyList<SceneID> scenes => _rawScenes;
         public IReadOnlyDictionary<SceneID, SceneState> sceneStates => _scenes;
 
-        private SceneID GetNextID() => new(_nextSceneID++);
+        // Skips ids in use: a promoted host learned its ids from the old server, not from this counter.
+        private SceneID GetNextID()
+        {
+            for (var tries = 0; tries <= ushort.MaxValue; tries++)
+            {
+                var id = new SceneID(_nextSceneID++);
+                if (!IsSceneIdInUse(id))
+                    return id;
+            }
+
+            throw new System.InvalidOperationException("Every scene id is in use.");
+        }
+
+        private bool IsSceneIdInUse(SceneID id)
+        {
+            if (_scenes.ContainsKey(id))
+                return true;
+#if ADDRESSABLES_PURRNET_SUPPORT
+            for (var i = 0; i < _pendingAddressableOperations.Count; i++)
+            {
+                if (_pendingAddressableOperations[i].idToAssign == id)
+                    return true;
+            }
+#endif
+            return false;
+        }
+
+        // Continue after the highest id the old server gave out, so a scene a client may still be unloading is not reused.
+        private void ContinueSceneIdsAfterKnownScenes()
+        {
+            for (var i = 0; i < _rawScenes.Count; i++)
+            {
+                var next = _rawScenes[i].id + 1;
+                if (next > _nextSceneID && next <= ushort.MaxValue)
+                    _nextSceneID = (ushort)next;
+            }
+        }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetSceneHashCache()
@@ -138,6 +174,8 @@ namespace PurrNet.Modules
         {
             return _scenes.TryGetValue(sceneID, out state);
         }
+
+        internal bool IsLoadedBySceneAction(SceneID sceneID) => _sceneActionScenes.Contains(sceneID);
 
         private void AddScene(Scene scene, PurrSceneSettings settings, SceneID id)
         {
@@ -282,6 +320,7 @@ namespace PurrNet.Modules
         {
             _asServer = true;
             RemoveUnloadedSceneStates();
+            ContinueSceneIdsAfterKnownScenes();
             _rebuildHistoryOnNextPlayerJoin = true;
             _players.Unsubscribe<SceneActionsBatch>(OnSceneActionsBatch);
             _players.Unsubscribe<FirstSceneActionsBatch>(OnSceneActionsBatch);

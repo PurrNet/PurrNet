@@ -38,25 +38,13 @@ namespace LiteNetLib
                 _lost = false;
             }
 
-            //Returns true if there is a pending packet inside
-            public bool TrySend(long currentTime, LiteNetPeer peer, ReliableChannel channel)
+            public void Send(long currentTime, LiteNetPeer peer, ReliableChannel channel, bool probe = false)
             {
-                if (_packet == null)
-                    return false;
-
-                if (_isSent && !_lost) //check send time
-                {
-                    double resendDelay = peer.ResendDelay * TimeSpan.TicksPerMillisecond;
-                    double packetHoldTime = currentTime - _timeStamp;
-                    if (packetHoldTime < resendDelay)
-                        return true;
-                    NetDebug.Write($"[RC]Resend: {packetHoldTime} > {resendDelay}");
-                }
                 bool resend = _isSent;
-                if (resend)
-                    channel.RecordResend(_packet.Size);
-                else
+                if (!resend)
                     channel.RecordOriginal(_packet.Size);
+                else if (!probe)
+                    channel.RecordResend(_packet.Size);
                 _timeStamp = currentTime;
                 _isSent = true;
                 _lost = false;
@@ -67,7 +55,6 @@ namespace LiteNetLib
                 peer.SendUserData(_packet);
                 if (marked)
                     _packet.Sequence &= SequenceMask;
-                return true;
             }
 
             public bool IsEmpty => _packet == null;
@@ -106,6 +93,7 @@ namespace LiteNetLib
         private int _remoteWindowStart;
 
         private bool _mustSendAcks;
+        private long _lastTimeoutProbe;
 
         private readonly DeliveryMethod _deliveryMethod;
         private readonly bool _ordered;
@@ -444,6 +432,8 @@ namespace LiteNetLib
                     }
                 }
 
+                if (newlyAcked != 0)
+                    _lastTimeoutProbe = 0;
                 SampleLoss(newlyAcked, ReadLossReport(acksData));
             }
 
@@ -538,13 +528,50 @@ namespace LiteNetLib
                 if (Peer.UsesRepairs)
                     SendRepairs(currentTime);
 
-                //send
                 Array.Clear(_originalsBySize, 0, _originalsBySize.Length);
+                // A slow receiver can defer its entire ACK bitmap for several frames.
+                // Keep new data and selective retransmissions independent of that timer.
+                const int burstThreshold = 8;
+                Span<int> expired = stackalloc int[burstThreshold];
+                int count = 0;
+                int last = -1;
+                long delay = (long)(Peer.ResendDelay * TimeSpan.TicksPerMillisecond);
+                bool probePending = _lastTimeoutProbe != 0;
+                bool probeFailed = probePending && currentTime - _lastTimeoutProbe >= delay;
                 for (int pendingSeq = _localWindowStart; pendingSeq != _localSeqence; pendingSeq = (pendingSeq + 1) % NetConstants.MaxSequence)
                 {
-                    // Please note: TrySend is invoked on a mutable struct, it's important to not extract it into a variable here
-                    if (_pendingPackets[pendingSeq % _windowSize].TrySend(currentTime, Peer, this))
-                        hasPendingPackets = true;
+                    int idx = pendingSeq % _windowSize;
+                    ref var pending = ref _pendingPackets[idx];
+                    if (pending.IsEmpty)
+                        continue;
+                    hasPendingPackets = true;
+                    // A probe can itself be lost. Fall back to the full retry after
+                    // one more timeout so no packet depends on a probe arriving.
+                    if (!pending.IsInFlight || (probeFailed && currentTime - pending.TimeStamp >= delay))
+                        pending.Send(currentTime, Peer, this);
+                    else if (!probePending && currentTime - pending.TimeStamp >= delay)
+                    {
+                        if (count < burstThreshold)
+                            expired[count++] = idx;
+                        last = idx;
+                    }
+                }
+
+                if (probeFailed)
+                    _lastTimeoutProbe = 0;
+                else if (count < burstThreshold)
+                {
+                    for (int i = 0; i < count; ++i)
+                        _pendingPackets[expired[i]].Send(currentTime, Peer, this);
+                }
+                else
+                {
+                    // Retry the head to unblock ordered delivery and the tail to elicit
+                    // a bitmap covering the gap. ProcessAck marks actual holes for fast
+                    // retransmission. Don't generate repair traffic for a speculative probe.
+                    _lastTimeoutProbe = currentTime;
+                    _pendingPackets[expired[0]].Send(currentTime, Peer, this, true);
+                    _pendingPackets[last].Send(currentTime, Peer, this, true);
                 }
                 AddRepairCredit(currentTime);
             }

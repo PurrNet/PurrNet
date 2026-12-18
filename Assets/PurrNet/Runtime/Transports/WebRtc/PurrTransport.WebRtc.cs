@@ -17,10 +17,13 @@ namespace PurrNet.Transports
             set => attemptDirectConnection = value;
         }
 
-        void ISerializationCallbackReceiver.OnBeforeSerialize() { }
+        void ISerializationCallbackReceiver.OnBeforeSerialize() => InitializeHostingMode();
 
         void ISerializationCallbackReceiver.OnAfterDeserialize()
         {
+            // Both a stored choice and an absent pre-Consensus field are authoritative.
+            _hasHostingMode = true;
+
             // Merge the former WebRTC opt-in into the existing serialized direct-connection setting.
             if (_useWebRtcP2P)
             {

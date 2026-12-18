@@ -13,8 +13,6 @@ namespace PurrNet
     [Serializable]
     public partial class SyncVar<T> : NetworkModule, ISerializationCallbackReceiver, ITickListener
     {
-        private TickManager _tickManager;
-
         [SerializeField, PurrLock] private T _value;
 
         private bool _isDirty;
@@ -42,8 +40,6 @@ namespace PurrNet
         public event ActionWithOld onChangedWithOld;
 
         public bool isControllingSyncVar { get; private set; }
-
-        private bool _isSubscribedToTickManager;
 
         private bool _ignoreServerUpdates;
 
@@ -88,6 +84,7 @@ namespace PurrNet
 
         public override void OnPoolReset()
         {
+            UnsubscribeFromTickManager();
             onChanged = null;
             onChangedWithOld = null;
             isControllingSyncVar = false;
@@ -131,30 +128,31 @@ namespace PurrNet
         }
 
         private TickManager _subscribedTicker;
+        private int _tickHandle;
 
         private void SubscribeToTickManager()
         {
-            if (_isSubscribedToTickManager)
+            if (_subscribedTicker != null)
                 return;
 
-            _isSubscribedToTickManager = true;
             _subscribedTicker = networkManager.tickModule;
-            _subscribedTicker.AddTickListener(this);
+            _tickHandle = _subscribedTicker.AddModuleTick(this);
         }
 
         private void UnsubscribeFromTickManager()
         {
-            if (!_isSubscribedToTickManager)
+            if (_subscribedTicker == null)
                 return;
 
-            _isSubscribedToTickManager = false;
-            _subscribedTicker.RemoveTickListener(this);
+            _subscribedTicker.RemoveModuleTick(_tickHandle, this);
+            _subscribedTicker = null;
         }
 
         public override void OnInitializeModules()
         {
             InvalidateIsController();
-            UpdateValueHash();
+            if (isControllingSyncVar)
+                UpdateValueHash();
         }
 
         public override void OnEarlySpawn()
@@ -191,8 +189,13 @@ namespace PurrNet
 
             isControllingSyncVar = @new;
 
-            if (old != @new && !@new)
-                _ignoreServerUpdates = false;
+            if (old != @new)
+            {
+                if (!@new)
+                    _ignoreServerUpdates = false;
+                else if (_hashValue && _valueHash == null)
+                    UpdateValueHash();
+            }
         }
 
         public override void OnDespawned()
@@ -201,7 +204,7 @@ namespace PurrNet
 
             try
             {
-                if (isControllingSyncVar && parent)
+                if (isControllingSyncVar && parent && (_isDirty || _wasLastDirty))
                 {
                     ForceSendReliable();
                     _lastSendTime = Time.time;
@@ -321,7 +324,10 @@ namespace PurrNet
 
         private T _initialValue;
 
-        private static readonly bool _hashValue = RuntimeHelpers.IsReferenceOrContainsReferences<T>() && typeof(T) != typeof(string);
+        private static readonly bool _hashValue =
+            RuntimeHelpers.IsReferenceOrContainsReferences<T>() &&
+            typeof(T) != typeof(string) &&
+            !typeof(UnityEngine.Object).IsAssignableFrom(typeof(T));
 
         private ulong? _valueHash;
 
@@ -371,7 +377,10 @@ namespace PurrNet
                 return;
 
             RecordedChanged();
-            UpdateValueHash();
+            if (isControllingSyncVar)
+                UpdateValueHash();
+            else
+                _valueHash = null;
             TriggerEvents(oldValue);
         }
 
@@ -438,7 +447,10 @@ namespace PurrNet
                 return;
 
             RecordedChanged();
-            UpdateValueHash();
+            if (isControllingSyncVar)
+                UpdateValueHash();
+            else
+                _valueHash = null;
             TriggerEvents(oldValue);
         }
 

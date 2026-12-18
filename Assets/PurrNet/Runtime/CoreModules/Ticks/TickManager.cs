@@ -140,14 +140,21 @@ namespace PurrNet.Modules
         {
             _maxTicksPerFrame = Math.Max(1, maxTicksPerFrame);
             _asServer = asServer;
-            _identityTicks = new PurrAction<NetworkIdentity>(
-                asServer ? static identity => identity.ServerTick() : static identity => identity.ClientTick(), 256);
+            _identityTicks = new PurrAction<NetworkIdentity>(TickIdentity, 256);
             _lastTickTime = Time.unscaledTimeAsDouble;
             _networkManager = nm;
             tickDelta = 1f / tickRate;
             tickDeltaDouble = 1d / tickRate;
             _broadcaster = broadcaster;
             this.tickRate = tickRate;
+        }
+
+        // Reads the role on every tick: a promotion turns this client module into the server's.
+        private void TickIdentity(NetworkIdentity identity)
+        {
+            if (_asServer)
+                identity.ServerTick();
+            else identity.ClientTick();
         }
 
         public void Enable(bool asServer)
@@ -183,8 +190,9 @@ namespace PurrNet.Modules
 
         public void Update()
         {
-            HandleTick();
-            floatingPoint = (Time.unscaledTimeAsDouble - _lastTickTime) / (tickDeltaDouble * _tickPacingScale);
+            double now = Time.unscaledTimeAsDouble;
+            HandleTick(now);
+            floatingPoint = (now - _lastTickTime) / (tickDeltaDouble * _tickPacingScale);
 
             if (_networkManager.isServer || !_networkManager.isClient)
                 return;
@@ -194,19 +202,20 @@ namespace PurrNet.Modules
             if (!rules)
                 return;
 
-            if (_lastSyncTime + rules.GetSyncedTickUpdateInterval() < Time.unscaledTime)
+            float nowFloat = (float)now;
+            if (_lastSyncTime + rules.GetSyncedTickUpdateInterval() < nowFloat)
             {
-                _lastSyncTime = Time.unscaledTime;
+                _lastSyncTime = nowFloat;
                 HandleTickSync();
             }
         }
 
-        private void HandleTick()
+        private void HandleTick(double now)
         {
             int ticksHandled = 0;
             double interval = tickDeltaDouble * _tickPacingScale;
 
-            while (_lastTickTime + interval <= Time.unscaledTimeAsDouble)
+            while (_lastTickTime + interval <= now)
             {
                 _lastTickTime += interval;
                 _syncedTick++;
@@ -215,7 +224,7 @@ namespace PurrNet.Modules
 
                 bool triggerNormalTicks = ticksHandled < _maxTicksPerFrame;
                 hasQueuedTicks = ticksHandled + 1 < _maxTicksPerFrame &&
-                                 _lastTickTime + interval <= Time.unscaledTimeAsDouble;
+                                 _lastTickTime + interval <= now;
 
                 if (triggerNormalTicks)
                     onPreTick?.Invoke();
@@ -247,6 +256,10 @@ namespace PurrNet.Modules
         internal int AddIdentityTick(NetworkIdentity identity) => _identityTicks.Add(identity);
 
         internal void RemoveIdentityTick(int handle, NetworkIdentity identity) => _identityTicks.RemoveAt(handle, identity);
+
+        internal int AddModuleTick(ITickListener listener) => _tickListeners.Add(listener);
+
+        internal void RemoveModuleTick(int handle, ITickListener listener) => _tickListeners.RemoveAt(handle, listener);
 
         public void AddTickListener(ITickListener listener)
         {
@@ -312,7 +325,7 @@ namespace PurrNet.Modules
                 _broadcaster.SendToServer(new TickManagerRequestLocalTick
                 {
                     requestTime = requestSendTime
-                });
+                }, Channel.Unreliable);
             }
             catch
             {
@@ -335,7 +348,7 @@ namespace PurrNet.Modules
                 tick = localTick
             };
 
-            _broadcaster.Send(conn, packet);
+            _broadcaster.Send(conn, packet, Channel.Unreliable);
         }
     }
 

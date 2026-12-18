@@ -23,6 +23,12 @@
             "from": "\"version\": \".*?\"",
             "to": "\"version\": \"${nextRelease.version}\"",
             "countMatches": true
+          },
+          {
+            "files": ["Assets/PurrNet/Runtime/Utils/PurrMetadata.cs"],
+            "from": "BAKED_VERSION = \".*?\"",
+            "to": "BAKED_VERSION = \"v${nextRelease.version}\"",
+            "countMatches": true
           }
         ]
     }],
@@ -32,7 +38,7 @@
       "output": "PurrNet_${nextRelease.version}.unitypackage"
     }],
     ["@semantic-release/git", {
-        "assets": ["Assets/PurrNet/package.json", "Assets/PurrNet/Essentials/package.json", "Assets/PurrNet/CHANGELOG.md"],
+        "assets": ["Assets/PurrNet/package.json", "Assets/PurrNet/Essentials/package.json", "Assets/PurrNet/Runtime/Utils/PurrMetadata.cs", "Assets/PurrNet/CHANGELOG.md"],
         "message": "ci(release): ${nextRelease.version} [skip ci]\n\n${nextRelease.notes}"
     }],
     ["@semantic-release/github", {

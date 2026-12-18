@@ -149,6 +149,38 @@ namespace PurrNet
 
         static readonly HashSet<string> _warnedUnresolvedPrefabs = new();
 
+        static bool ContainsPrefabName(IEnumerable<PrefabData> prefabs, string prefabName)
+        {
+            foreach (var data in prefabs)
+            {
+                if (data.prefab && data.prefab.name == prefabName)
+                    return true;
+            }
+
+            return false;
+        }
+
+        static bool IsPrefabNameRegistered(NetworkManager manager, string prefabName)
+        {
+            var resolver = manager.prefabResolver;
+
+            if (ContainsPrefabName(resolver.allPrefabs, prefabName))
+                return true;
+
+            var sceneModule = manager.sceneModule;
+            if (sceneModule == null)
+                return false;
+
+            var scenes = sceneModule.scenes;
+            for (int i = 0; i < scenes.Count; i++)
+            {
+                if (ContainsPrefabName(resolver.GetScenePrefabs(scenes[i]), prefabName))
+                    return true;
+            }
+
+            return false;
+        }
+
         static bool TryGetPrefabData(Object prefab, out PrefabData prefabData)
         {
             var prefabGo = GetGameObject(prefab);
@@ -173,11 +205,16 @@ namespace PurrNet
             if (prefabGo.GetComponentInChildren<NetworkIdentity>(true) &&
                 _warnedUnresolvedPrefabs.Add(prefabGo.name))
             {
+                var reason = IsPrefabNameRegistered(manager, prefabGo.name)
+                    ? "a prefab with this name is registered, but the given reference isn't that prefab, so it won't be spawned.\n" +
+                      "If they should be the same prefab, the given reference may be a different copy of the asset. "
+                    : "it has a NetworkIdentity but isn't a registered network prefab, so it won't be spawned.\n" +
+                      "If this prefab is registered, the given reference may be a different copy of the asset. ";
+
                 PurrLogger.LogWarning(
-                    $"Instantiating `{prefabGo.name}` without networking: it has a NetworkIdentity but isn't a registered network prefab, so it won't be spawned.\n" +
-                    "If this prefab is registered, the given reference is a different copy of the asset. " +
-                    "This commonly happens when an addressable scene references a non-addressable prefab, duplicating it into the scene bundle; " +
-                    "make the prefab addressable and register it via AddressableNetworkPrefabs.", prefabGo);
+                    $"Instantiating `{prefabGo.name}` without networking: {reason}" +
+                    "This commonly happens when something addressable (a scene, a ScriptableObject, another prefab) references a non-addressable prefab, duplicating it into the bundle; " +
+                    "make the prefab addressable and register it via AddressableNetworkPrefabs, or don't reference it from addressable assets.", prefabGo);
             }
 
             return false;

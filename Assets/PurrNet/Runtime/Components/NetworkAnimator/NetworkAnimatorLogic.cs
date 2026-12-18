@@ -43,7 +43,7 @@ namespace PurrNet
             }
 
             using var data = NetAnimatorActionBatch.CreateReconcile(
-                _dontSyncHashes, _animator, false, _boolValues, _floatValues, _intValues);
+                _dontSyncHashes, _animator, false, _boolValues, _floatValues, _intValues, GetCachedParameters());
             ReconcileState(target, data);
             _reconcilePlayers.Add(target);
 
@@ -80,7 +80,7 @@ namespace PurrNet
             else if (isServer)
             {
                 using var data = NetAnimatorActionBatch.CreateReconcile(
-                    _dontSyncHashes, _animator, false, _boolValues, _floatValues, _intValues);
+                    _dontSyncHashes, _animator, false, _boolValues, _floatValues, _intValues, GetCachedParameters());
                 ApplyActionsOnObservers(data);
             }
         }
@@ -98,7 +98,7 @@ namespace PurrNet
                 _needsStateReconcile = true;
 
             using var data = NetAnimatorActionBatch.CreateReconcile(
-                _dontSyncHashes, _animator, isIk, _boolValues, _floatValues, _intValues);
+                _dontSyncHashes, _animator, isIk, _boolValues, _floatValues, _intValues, GetCachedParameters());
 
             if (isServer)
             {
@@ -126,7 +126,7 @@ namespace PurrNet
                 _needsStateReconcile = true;
 
             using var data = NetAnimatorActionBatch.CreateReconcile(
-                _dontSyncHashes, _animator, isIk, _boolValues, _floatValues, _intValues);
+                _dontSyncHashes, _animator, isIk, _boolValues, _floatValues, _intValues, GetCachedParameters());
 
             if (isServer)
             {
@@ -144,7 +144,7 @@ namespace PurrNet
                 return;
 
             using var data = NetAnimatorActionBatch.CreateTimeReconcile(
-                _dontSyncHashes, _animator, _boolValues, _floatValues, _intValues);
+                _dontSyncHashes, _animator, _boolValues, _floatValues, _intValues, GetCachedParameters());
 
             if (isServer)
             {
@@ -275,7 +275,7 @@ namespace PurrNet
                 _ikActions[i].Apply(_animator);
         }
 
-        [TargetRpc(compressionLevel: CompressionLevel.Best)]
+        [TargetRpc(compressionLevel: CompressionLevel.Fast)]
         private void ReconcileState([UsedImplicitly] PlayerID player, NetAnimatorActionBatch actions)
         {
             using (actions)
@@ -287,7 +287,7 @@ namespace PurrNet
             }
         }
 
-        [ServerRpc(compressionLevel: CompressionLevel.Best)]
+        [ServerRpc(compressionLevel: CompressionLevel.Fast)]
         private void ForwardThroughServerToTarget(PlayerID target, NetAnimatorActionBatch actions)
         {
             using (actions)
@@ -297,7 +297,7 @@ namespace PurrNet
             }
         }
 
-        [ServerRpc(compressionLevel: CompressionLevel.Best)]
+        [ServerRpc(compressionLevel: CompressionLevel.None)]
         private void ForwardThroughServer(NetAnimatorActionBatch actions)
         {
             using (actions)
@@ -310,7 +310,7 @@ namespace PurrNet
             }
         }
 
-        [ObserversRpc(excludeSender: true, compressionLevel: CompressionLevel.Best)]
+        [ObserversRpc(excludeSender: true, compressionLevel: CompressionLevel.None)]
         private void ApplyActionsOnObservers(NetAnimatorActionBatch actions)
         {
             using (actions)

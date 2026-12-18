@@ -30,14 +30,19 @@ namespace PurrNet.Relay.Tests
             if (root == null)
                 Assert.Ignore($"No local relay: set {PathVariable} to a PurrLay checkout or place it next to the project.");
 
-            string balancer = Path.Combine(root, "PurrBalancer", "bin", "Debug", "net8.0", "PurrBalancer.dll");
-            string relay = Path.Combine(root, "PurrLay", "bin", "Debug", "net8.0", "PurrLay.dll");
+            string balancer = Built(root, "PurrBalancer");
+            string relay = Built(root, "PurrLay");
 
-            if (!File.Exists(balancer) || !File.Exists(relay))
+            if (balancer == null || relay == null)
             {
                 var build = Start(root, "build PurrLay.sln -c Debug -nologo -v:q", null);
                 if (build == null || !build.WaitForExit(300000) || build.ExitCode != 0)
                     Assert.Ignore("No local relay: building PurrLay failed.");
+
+                balancer = Built(root, "PurrBalancer");
+                relay = Built(root, "PurrLay");
+                if (balancer == null || relay == null)
+                    Assert.Ignore("No local relay: PurrLay built, but not its balancer and relay under bin/Debug.");
             }
 
             var balancerProcess = Start(Path.GetDirectoryName(balancer), $"\"{balancer}\"", new Dictionary<string, string>
@@ -97,6 +102,24 @@ namespace PurrNet.Relay.Tests
             }
 
             _started.Clear();
+        }
+
+        // PurrLay has moved from one .NET to the next: take the program from whichever it was built for last.
+        static string Built(string root, string project)
+        {
+            string output = Path.Combine(root, project, "bin", "Debug");
+            if (!Directory.Exists(output))
+                return null;
+
+            string found = null;
+            foreach (var folder in Directory.GetDirectories(output, "net*"))
+            {
+                string program = Path.Combine(folder, project + ".dll");
+                if (File.Exists(program) && (found == null || File.GetLastWriteTimeUtc(program) > File.GetLastWriteTimeUtc(found)))
+                    found = program;
+            }
+
+            return found;
         }
 
         static string FindRoot()

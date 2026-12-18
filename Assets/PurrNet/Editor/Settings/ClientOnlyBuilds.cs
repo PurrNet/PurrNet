@@ -39,7 +39,7 @@ namespace PurrNet.Editor
             }
         }
 
-        static IEnumerable<NamedBuildTarget> GetClientTargets()
+        internal static IEnumerable<NamedBuildTarget> GetClientTargets()
         {
             var seen = new HashSet<string>();
 

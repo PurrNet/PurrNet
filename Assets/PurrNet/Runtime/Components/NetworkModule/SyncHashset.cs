@@ -261,8 +261,9 @@ namespace PurrNet
         public void UnionWith(IEnumerable<T> other) =>
             throw new NotSupportedException("Use individual Add/Remove operations instead");
 
-        public IEnumerator<T> GetEnumerator() => _set.GetEnumerator();
-        IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
+        public HashSet<T>.Enumerator GetEnumerator() => _set.GetEnumerator();
+        IEnumerator<T> IEnumerable<T>.GetEnumerator() => _set.GetEnumerator();
+        IEnumerator IEnumerable.GetEnumerator() => _set.GetEnumerator();
 
         private bool ValidateAuthority()
         {

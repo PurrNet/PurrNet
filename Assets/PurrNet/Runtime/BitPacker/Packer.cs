@@ -18,6 +18,14 @@ namespace PurrNet.Packing
 
     public delegate void ReadFunc<T>(BitPacker packer, ref T value);
 
+    internal delegate void ObjectWriteFunc(BitPacker packer, object value);
+
+    internal delegate void ObjectReadFunc(BitPacker packer, ref object value);
+
+    internal delegate bool ObjectDeltaWriteFunc(object oldValue, object newValue, BitPacker packer);
+
+    internal delegate void ObjectDeltaReadFunc(object oldValue, ref object value, BitPacker packer);
+
     public static class Packer<T>
     {
         /// <summary>
@@ -65,8 +73,30 @@ namespace PurrNet.Packing
             bool isStructOrSealed = typeof(T).IsValueType || typeof(T).IsSealed;
             WriteFunc = !isStructOrSealed ? WriteClass : DirectWrite;
 
-            Packer.RegisterWriterDelegates(typeof(T), DirectWrite, WriteFunc);
+            ObjectWriteFunc exactObj = WriteExactObject;
+            ObjectWriteFunc wrappedObj = !isStructOrSealed ? WriteWrappedObject : exactObj;
+            Packer.RegisterWriterDelegates(typeof(T), exactObj, wrappedObj);
             NativePacker<T>.RegisterWriter(a);
+        }
+
+        static void WriteExactObject(BitPacker packer, object value) =>
+            DirectWrite(packer, value == null ? default : (T)value);
+
+        static void WriteWrappedObject(BitPacker packer, object value) =>
+            WriteFunc(packer, value == null ? default : (T)value);
+
+        static void ReadExactObject(BitPacker packer, ref object value)
+        {
+            T typed = value is T t ? t : default;
+            DirectRead(packer, ref typed);
+            value = typed;
+        }
+
+        static void ReadWrappedObject(BitPacker packer, ref object value)
+        {
+            T typed = value is T t ? t : default;
+            ReadFunc(packer, ref typed);
+            value = typed;
         }
 
         public static bool HasPacker() => _hasWriter && _hasReader;
@@ -84,7 +114,9 @@ namespace PurrNet.Packing
             bool isStructOrSealed = typeof(T).IsValueType || typeof(T).IsSealed;
             ReadFunc = !isStructOrSealed ? ReadClass : DirectRead;
 
-            Packer.RegisterReaderDelegates(typeof(T), DirectRead, ReadFunc);
+            ObjectReadFunc exactObj = ReadExactObject;
+            ObjectReadFunc wrappedObj = !isStructOrSealed ? ReadWrappedObject : exactObj;
+            Packer.RegisterReaderDelegates(typeof(T), exactObj, wrappedObj);
             NativePacker<T>.RegisterReader(b);
         }
 
@@ -130,7 +162,7 @@ namespace PurrNet.Packing
 
         static void ReadClass(BitPacker packer, ref T value)
         {
-            bool isTypeSameAsGeneric = Packer<bool>.Read(packer);
+            bool isTypeSameAsGeneric = packer.ReadBit();
 
             if (isTypeSameAsGeneric)
             {
@@ -385,11 +417,25 @@ namespace PurrNet.Packing
 
             try
             {
+                if (method is ObjectWriteFunc fastWrite)
+                {
+                    fastWrite(packer, value);
+                    return;
+                }
+
                 var args = PreciseArrayPool<object>.Rent(2);
-                args[0] = packer;
-                args[1] = value;
-                ResolveMethod(method).Invoke(null, args);
-                PreciseArrayPool<object>.Return(args);
+                try
+                {
+                    args[0] = packer;
+                    args[1] = value;
+                    ResolveMethod(method).Invoke(null, args);
+                }
+                finally
+                {
+                    args[0] = null;
+                    args[1] = null;
+                    PreciseArrayPool<object>.Return(args);
+                }
             }
             catch (Exception e)
             {
@@ -409,11 +455,25 @@ namespace PurrNet.Packing
 
             try
             {
+                if (method is ObjectWriteFunc fastWrite)
+                {
+                    fastWrite(packer, value);
+                    return;
+                }
+
                 var args = PreciseArrayPool<object>.Rent(2);
-                args[0] = packer;
-                args[1] = value;
-                ResolveMethod(method).Invoke(null, args);
-                PreciseArrayPool<object>.Return(args);
+                try
+                {
+                    args[0] = packer;
+                    args[1] = value;
+                    ResolveMethod(method).Invoke(null, args);
+                }
+                finally
+                {
+                    args[0] = null;
+                    args[1] = null;
+                    PreciseArrayPool<object>.Return(args);
+                }
             }
             catch (Exception e)
             {
@@ -433,11 +493,25 @@ namespace PurrNet.Packing
 
             try
             {
+                if (method is ObjectWriteFunc fastWrite)
+                {
+                    fastWrite(packer, value);
+                    return;
+                }
+
                 var args = PreciseArrayPool<object>.Rent(2);
-                args[0] = packer;
-                args[1] = value;
-                ResolveMethod(method).Invoke(null, args);
-                PreciseArrayPool<object>.Return(args);
+                try
+                {
+                    args[0] = packer;
+                    args[1] = value;
+                    ResolveMethod(method).Invoke(null, args);
+                }
+                finally
+                {
+                    args[0] = null;
+                    args[1] = null;
+                    PreciseArrayPool<object>.Return(args);
+                }
             }
             catch (Exception e)
             {
@@ -457,11 +531,25 @@ namespace PurrNet.Packing
 
             try
             {
+                if (method is ObjectWriteFunc fastWrite)
+                {
+                    fastWrite(packer, value);
+                    return;
+                }
+
                 var args = PreciseArrayPool<object>.Rent(2);
-                args[0] = packer;
-                args[1] = value;
-                ResolveMethod(method).Invoke(null, args);
-                PreciseArrayPool<object>.Return(args);
+                try
+                {
+                    args[0] = packer;
+                    args[1] = value;
+                    ResolveMethod(method).Invoke(null, args);
+                }
+                finally
+                {
+                    args[0] = null;
+                    args[1] = null;
+                    PreciseArrayPool<object>.Return(args);
+                }
             }
             catch (Exception e)
             {
@@ -479,12 +567,26 @@ namespace PurrNet.Packing
 
             try
             {
+                if (method is ObjectReadFunc fastRead)
+                {
+                    fastRead(packer, ref value);
+                    return;
+                }
+
                 var args = PreciseArrayPool<object>.Rent(2);
-                args[0] = packer;
-                args[1] = value;
-                ResolveMethod(method).Invoke(null, args);
-                value = args[1];
-                PreciseArrayPool<object>.Return(args);
+                try
+                {
+                    args[0] = packer;
+                    args[1] = value;
+                    ResolveMethod(method).Invoke(null, args);
+                    value = args[1];
+                }
+                finally
+                {
+                    args[0] = null;
+                    args[1] = null;
+                    PreciseArrayPool<object>.Return(args);
+                }
             }
             catch (Exception e)
             {
@@ -502,12 +604,26 @@ namespace PurrNet.Packing
 
             try
             {
+                if (method is ObjectReadFunc fastRead)
+                {
+                    fastRead(packer, ref value);
+                    return;
+                }
+
                 var args = PreciseArrayPool<object>.Rent(2);
-                args[0] = packer;
-                args[1] = value;
-                ResolveMethod(method).Invoke(null, args);
-                value = args[1];
-                PreciseArrayPool<object>.Return(args);
+                try
+                {
+                    args[0] = packer;
+                    args[1] = value;
+                    ResolveMethod(method).Invoke(null, args);
+                    value = args[1];
+                }
+                finally
+                {
+                    args[0] = null;
+                    args[1] = null;
+                    PreciseArrayPool<object>.Return(args);
+                }
             }
             catch (Exception e)
             {
@@ -525,12 +641,26 @@ namespace PurrNet.Packing
 
             try
             {
+                if (method is ObjectReadFunc fastRead)
+                {
+                    fastRead(packer, ref value);
+                    return;
+                }
+
                 var args = PreciseArrayPool<object>.Rent(2);
-                args[0] = packer;
-                args[1] = value;
-                ResolveMethod(method).Invoke(null, args);
-                value = args[1];
-                PreciseArrayPool<object>.Return(args);
+                try
+                {
+                    args[0] = packer;
+                    args[1] = value;
+                    ResolveMethod(method).Invoke(null, args);
+                    value = args[1];
+                }
+                finally
+                {
+                    args[0] = null;
+                    args[1] = null;
+                    PreciseArrayPool<object>.Return(args);
+                }
             }
             catch (Exception e)
             {

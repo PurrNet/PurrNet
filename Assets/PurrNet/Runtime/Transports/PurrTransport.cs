@@ -68,8 +68,230 @@ namespace PurrNet.Transports
         static string SignInValue(string value) =>
             string.IsNullOrWhiteSpace(value) ? null : value.Length > 64 ? value.Substring(0, 64) : value;
 
-        [Header("Remote Settings")]
-        [SerializeField, HideInInspector] private string _masterServer = "https://purrtransport.purrservers.com/";
+        private enum HostingMode { PlayerHosted = 0, Consensus = 1 }
+#if PURRNET_CHEETAH || PURRNET_SIMULATION
+        private const HostingMode NewHostingMode = HostingMode.Consensus;
+#else
+        private const HostingMode NewHostingMode = HostingMode.PlayerHosted;
+#endif
+        // Leave the serialized default at zero. Old scenes and prefabs with no
+        // _hostingMode must deserialize as Player Hosted, even with Cheetah.
+        [SerializeField, HideInInspector] private HostingMode _hostingMode;
+        [NonSerialized] private bool _hasHostingMode;
+
+        // Leave the serialized default off, like the hosting mode's: a scene saved before
+        // Local Discovery keeps hosting and joining the Room Name it has.
+        [SerializeField, HideInInspector] private bool _localDiscovery;
+        // The room Local Discovery made up or found for this transport, still found for it while it exists.
+        [NonSerialized] private string _localRoom;
+        // Set by NetworkManager while this client moves to a new host of its room. Discovery could find another room
+        // this machine's tag has, a different match, so the client goes back to the room it was in.
+        [NonSerialized] internal bool keepRoomForTransfer;
+        // The Room Name as it was before Local Discovery wrote over it, for a balancer that has no discovery.
+        [NonSerialized] private string _namedRoom;
+
+        // Runtime AddComponent skips Reset. Commit the new-component default
+        // when enabled or first serialized (including an inactive GameObject).
+        private void InitializeHostingMode()
+        {
+            if (_hasHostingMode) return;
+            _hostingMode = NewHostingMode;
+            _localDiscovery = true;
+            _hasHostingMode = true;
+        }
+
+        /// <summary>
+        /// Hosts and clients started on this machine find each other with no room name: each host makes
+        /// up a new room, and a client joins the room this machine hosts now, waiting for it if it starts
+        /// first. A build looks for the rooms of the machine that built it. On for a new PurrTransport;
+        /// setting <see cref="roomName"/> turns it off, since a name you choose is used as it is.
+        /// With a direct local Consensus address there is no balancer to ask and Room Name is used, as it
+        /// is with a balancer from before Local Discovery.
+        /// </summary>
+        public bool localDiscovery
+        {
+            get => !_hasHostingMode || _localDiscovery;
+            set
+            {
+                InitializeHostingMode();
+                _localDiscovery = value;
+            }
+        }
+
+        private static string _localDiscoveryTag;
+
+        /// <summary>
+        /// What the balancer knows this machine's rooms by: the developer's own tag in the editor, the
+        /// tag of the machine that made it in a build, and the device's where a build carries none.
+        /// </summary>
+        private static string LocalDiscoveryTag()
+        {
+            if (_localDiscoveryTag != null) return _localDiscoveryTag;
+#if UNITY_EDITOR
+            string tag = PurrNet.Utils.PurrLocalMachine.Tag();
+#else
+            PurrNet.Utils.ApplicationConstants.TryGet(PurrNet.Utils.PurrLocalMachine.ConstantKey, out string tag);
+#endif
+            if (string.IsNullOrEmpty(tag))
+                tag = Hash128.Compute("PurrNet Local Discovery " + SystemInfo.deviceUniqueIdentifier).ToString();
+            return _localDiscoveryTag = tag;
+        }
+
+        private void KeepNamedRoom()
+        {
+            if (_roomName != _localRoom) _namedRoom = _roomName;
+        }
+
+        /// <summary>A host with Local Discovery never reuses a name: its room can't collide with one that lingers.</summary>
+        internal string NewLocalRoom()
+        {
+            KeepNamedRoom();
+            return _roomName = _localRoom = Guid.NewGuid().ToString("N");
+        }
+
+        /// <summary>
+        /// Tells the balancer which room this machine is about to host, and answers the room to host: the one
+        /// made up, or with a balancer from before Local Discovery the Room Name, as hosts used then.
+        /// </summary>
+        internal async Task<string> AnnounceLocalRoom(CancellationTokenSource cancellation)
+        {
+            var room = _roomName;
+            try
+            {
+                await PurrTransportUtils.AnnounceRoom(_masterServer, LocalDiscoveryTag(), room, cancellation, projectKey);
+            }
+            catch (RelayRefusedException e) when (e.code == PurrTransportUtils.NoLocalDiscoveryCode)
+            {
+                if (string.IsNullOrEmpty(_namedRoom) || cancellation.IsCancellationRequested || _roomName != room)
+                    return room;
+                _localRoom = null;
+                return _roomName = _namedRoom;
+            }
+            return room;
+        }
+
+        /// <summary>
+        /// Waits for the room this machine hosts now and makes it this transport's room. With a balancer
+        /// from before Local Discovery that is the Room Name, as clients used then.
+        /// </summary>
+        internal async Task<string> FindLocalRoom(Func<bool> waiting)
+        {
+            KeepNamedRoom();
+            string found;
+            try
+            {
+                found = await PurrTransportUtils.FindRoom(_masterServer, LocalDiscoveryTag(), _localRoom, consensus, waiting, projectKey);
+                if (waiting()) _roomName = _localRoom = found;
+            }
+            catch (RelayRefusedException e) when (e.code == PurrTransportUtils.NoLocalDiscoveryCode && !string.IsNullOrEmpty(_namedRoom))
+            {
+                found = _namedRoom;
+                if (waiting())
+                {
+                    _localRoom = null;
+                    _roomName = found;
+                }
+            }
+            return found;
+        }
+
+        internal const string DefaultBalancerUrl = "https://purrtransport.purrservers.com/";
+        internal const string ConsensusSetup = "Hosted consensus requires a project. Link one in Tools/PurrNet/PurrServices " +
+            "or set PurrTransport.projectKey to its public key (pk_pub_) before StartHost or StartClient.";
+        internal const string ConsensusEndpoint = "Set Master Server under Advanced to the HTTPS balancer origin or http://127.0.0.1:<port>/ for local Consensus play.";
+
+        internal static bool ConsensusAddress(string value, out Uri url, out bool routed)
+        {
+            routed = false;
+            if (!Uri.TryCreate(value, UriKind.Absolute, out url) || url.Port <= 0 ||
+                url.UserInfo.Length != 0 || url.Fragment.Length != 0 || url.Query.Length != 0 ||
+                !url.IsWellFormedOriginalString()) return false;
+            if (url.Scheme == "https")
+            {
+                routed = true;
+                return url.AbsolutePath == "/";
+            }
+            if (url.Scheme != "http" || url.Host != "127.0.0.1") return false;
+#if UNITY_EDITOR || PURR_CONSENSUS_PLAYER_TRIAL
+            // Only the isolated batch fixture has a cleartext admission handler.
+            if (Application.isBatchMode && url.AbsolutePath == "/consensus/")
+            {
+                routed = true;
+                return true;
+            }
+#endif
+            return url.AbsolutePath == "/";
+        }
+
+        internal static bool PublicProject(string key)
+        {
+            if (key == null || key.Length != 71 || !key.StartsWith("pk_pub_", StringComparison.Ordinal)) return false;
+            for (int i = 7; i < key.Length; ++i)
+                if (!(key[i] >= '0' && key[i] <= '9' || key[i] >= 'a' && key[i] <= 'f')) return false;
+            return true;
+        }
+
+        internal bool ConsensusRoute(bool create, out int port, out (Uri balancer, string project, string region) route)
+        {
+            port = 0;
+            route = default;
+            if (!ConsensusAddress(_masterServer, out var url, out bool routed))
+            {
+                PurrLogger.LogError(ConsensusEndpoint);
+                return false;
+            }
+            port = url.Port;
+            if (!routed) return true;
+
+            var key = projectKey?.Trim();
+            if (!PublicProject(key))
+            {
+                PurrLogger.LogError(ConsensusSetup);
+                return false;
+            }
+#if UNITY_EDITOR || PURR_CONSENSUS_PLAYER_TRIAL
+            if (url.Scheme == "http" && key != Environment.GetEnvironmentVariable("PURR_CONSENSUS_TEST_PROJECT"))
+            {
+                PurrLogger.LogError(ConsensusEndpoint);
+                return false;
+            }
+#endif
+            var selected = create ? _region?.Trim() : null;
+            if (create && !ValidConsensusRegion(selected))
+            {
+                PurrLogger.LogError("Set Region on PurrTransport to a region offering hosted consensus before StartHost.");
+                return false;
+            }
+            route = (url, key, selected);
+            return true;
+        }
+
+        static bool ValidConsensusRegion(string value)
+        {
+            if (string.IsNullOrEmpty(value) || value.Length > 128) return false;
+            foreach (char c in value) if (c < ' ' || c > '~') return false;
+            return true;
+        }
+        internal bool consensus => (_hasHostingMode ? _hostingMode : NewHostingMode) == HostingMode.Consensus;
+        internal Action stopSimulation;
+        // Existing adapters always used WebSocket. Newer ones report the
+        // negotiated connection before raising the connected event.
+        private ConnectionProtocol _consensusProtocol = ConnectionProtocol.WebSocket;
+
+        internal void SimulationState(ConnectionState state)
+        {
+            if (state == ConnectionState.Connecting) _consensusProtocol = ConnectionProtocol.WebSocket;
+            clientState = state;
+        }
+
+        [UnityEngine.Scripting.Preserve]
+        private void ReportConsensusProtocol(int protocol)
+        {
+            if (consensus && _clientState == ConnectionState.Connecting && protocol is >= 1 and <= 3)
+                _consensusProtocol = (ConnectionProtocol)protocol;
+        }
+
+        [SerializeField, HideInInspector] private string _masterServer = DefaultBalancerUrl;
         [SerializeField, HideInInspector] private string _roomName;
         [SerializeField, HideInInspector] private string _region;
         [SerializeField, HideInInspector] private string _host;
@@ -102,16 +324,27 @@ namespace PurrNet.Transports
             set => _host = value;
         }
 
+        /// <summary>The balancer URL shared by Player Hosted and Consensus. Local Consensus can use a direct loopback URL.</summary>
         public string masterServer
         {
             get => _masterServer;
             set => _masterServer = value;
         }
 
+        /// <summary>
+        /// The room to host or join. Setting a name turns <see cref="localDiscovery"/> off, so the name is
+        /// used as it is on every machine. With Local Discovery on, this reads the room the last start
+        /// made up or found.
+        /// </summary>
         public string roomName
         {
             get => _roomName;
-            set => _roomName = value;
+            set
+            {
+                InitializeHostingMode();
+                _roomName = value;
+                if (!string.IsNullOrEmpty(value)) _localDiscovery = false;
+            }
         }
 
         /// <summary>
@@ -119,7 +352,9 @@ namespace PurrNet.Transports
         /// PurrServices (Tools → PurrNet → PurrServices), the same project-wide setting every other
         /// PurrNet service uses: the Player Builds profile, or the Unity Editor override while it is
         /// enabled in the editor. Setting this property overrides it for this transport at runtime.
-        /// Empty means the anonymous development relay, which must not be used in production.
+        /// With Player Hosted, an unlinked profile uses the shared test relay. Link a project in Player Builds
+        /// for free production relay. Hosted consensus requires a public project key. Direct loopback consensus
+        /// never reads a project key.
         /// </summary>
         public string projectKey
         {
@@ -134,7 +369,7 @@ namespace PurrNet.Transports
         public string relayRoomName => string.IsNullOrEmpty(_relayRoomName) ? _roomName : _relayRoomName;
 
         /// <summary>
-        /// The project's relay budget (players and traffic, used and allowed) as the
+        /// The linked project's player count, relay traffic and any configured limits as the
         /// balancer last reported it when this transport opened or joined a room.
         /// Null on the anonymous relay and before the first answer. Also set when
         /// the balancer refuses a room for being over a cap.
@@ -148,7 +383,7 @@ namespace PurrNet.Transports
             var players = usage.players;
             var traffic = usage.traffic;
             if (traffic.allowedBytes > 0 && traffic.usedBytes >= traffic.allowedBytes * 0.8)
-                PurrLogger.LogError($"[PurrTransport] Relay traffic for {traffic.month} is at {usage}. Past the allowance, rooms and joins are refused until next month.");
+                PurrLogger.LogError($"[PurrTransport] Relay traffic is near the configured limit for {traffic.month}: {usage}. Check your project's relay usage in the dashboard.");
             else if (players.allowed > 0 && players.used >= players.allowed * 0.8)
                 PurrLogger.LogWarning($"[PurrTransport] Relay players near the project's limit: {usage}.");
         }
@@ -193,7 +428,7 @@ namespace PurrNet.Transports
 
         /// <summary>Client protocol, or None unless connected.</summary>
         public ConnectionProtocol clientConnectionProtocol => _clientState == ConnectionState.Connected
-            ? (clientUsesDirectWebRtc ? ConnectionProtocol.WebRTC
+            ? (consensus ? _consensusProtocol : clientUsesDirectWebRtc ? ConnectionProtocol.WebRTC
                 : GetConnectionProtocol(_clientP2pSession ? _p2pHostPeer : _relayClientPeer, _client))
             : ConnectionProtocol.None;
 
@@ -301,6 +536,7 @@ namespace PurrNet.Transports
         public async Task<string> AuthorizeHostMigrationAsync(PlayerID nominatedPlayer,
             CancellationToken cancellationToken = default)
         {
+            if (consensus) throw new InvalidOperationException("Consensus rooms have no player host to transfer.");
             if (string.IsNullOrEmpty(_hostJoinInfo.secret))
                 throw new InvalidOperationException("Only the host of a relay room can authorize a handoff.");
 
@@ -324,7 +560,25 @@ namespace PurrNet.Transports
         /// </summary>
         public Task<MigrationJoinInfo> GetHostMigrationStateAsync()
         {
+            if (consensus) return Task.FromException<MigrationJoinInfo>(
+                new InvalidOperationException("Consensus rooms have no player host to transfer."));
             return PurrTransportUtils.GetMigrationState(_masterServer, relayRoomName, projectKey);
+        }
+
+        /// <summary>
+        /// Fetches the room's current secret and <see cref="migrationGeneration"/> from the relay. Every claim rotates
+        /// them, so a client that joined before the last one needs this before it can claim the room itself. Call it
+        /// while the client is disconnected; connecting fetches them anyway.
+        /// </summary>
+        public async Task RefreshHostMigrationCredentialsAsync(CancellationToken cancellationToken = default)
+        {
+            using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            var joined = await PurrTransportUtils.Join(_masterServer, _roomName, cancellation, projectKey);
+            cancellationToken.ThrowIfCancellationRequested();
+
+            _clientJoinInfo = joined;
+            _migrationGeneration = joined.hasMigrationGeneration ? joined.migrationGeneration : null;
+            _relayRoomName = RelayNameOf(joined.roomName, _roomName);
         }
 
         /// <summary>
@@ -340,6 +594,7 @@ namespace PurrNet.Transports
         public async Task<MigrationJoinInfo> ClaimHostMigrationAsync(PlayerID promotedPlayer, int? expectedGeneration = null,
             string authorization = null, CancellationToken cancellationToken = default)
         {
+            if (consensus) throw new InvalidOperationException("Consensus rooms have no player host to transfer.");
             var secret = string.IsNullOrEmpty(authorization) ? currentRoomSecret : authorization;
             if (string.IsNullOrEmpty(secret))
                 throw new InvalidOperationException("This PurrTransport never joined a relay room, so it cannot claim one.");
@@ -458,18 +713,13 @@ namespace PurrNet.Transports
 
             if (_isUsingUDP)
             {
-                try
+                var peer = asServer ? _udpServer?.FirstPeer : _udpClient?.FirstPeer;
+                if (peer != null)
                 {
                     var method = UDPTransport.ToDeliveryMethod(channel);
-                    var result = asServer ?
-                        _udpServer.FirstPeer.GetMaxSinglePacketSize(method) :
-                        _udpClient.FirstPeer.GetMaxSinglePacketSize(method);
-                    return result - 16; // give the relay some space for metadata
+                    return peer.GetMaxSinglePacketSize(method) - 16; // give the relay some space for metadata
                 }
-                catch
-                {
-                    return 1024;
-                }
+                return 1024;
             }
 
             return 8192 * 2;
@@ -495,6 +745,7 @@ namespace PurrNet.Transports
         /// </summary>
         protected override async Task<PingResult> PingInternal(string address, ushort port, bool useAddress, float timeoutSeconds, CancellationToken token)
         {
+            if (consensus) return PingResult.Failed("The consensus service does not support ping probes.");
             if (!string.IsNullOrEmpty(_roomName))
             {
                 var (checkedRoom, roomExists) = await WithDeadline(PurrTransportUtils.RoomExistsAsync(_masterServer, _roomName, projectKey), timeoutSeconds);
@@ -573,6 +824,7 @@ namespace PurrNet.Transports
                 var protocol = clientConnectionProtocol;
                 if (protocol == ConnectionProtocol.None)
                     return null;
+                if (consensus) return $"Consensus via PurrLay ({_consensusProtocol})";
                 if (clientUsesDirectWebRtc)
                     return "P2P (WebRTC)";
                 if (_clientP2pSession && _p2pHostPeer != null)
@@ -615,6 +867,10 @@ namespace PurrNet.Transports
 
         private void Reset()
         {
+            _hostingMode = NewHostingMode;
+            _localDiscovery = true;
+            _hasHostingMode = true;
+            // Shown, ready to share, when Local Discovery is turned off.
             _roomName = Guid.NewGuid().ToString().Replace("-", "");
         }
 
@@ -623,7 +879,7 @@ namespace PurrNet.Transports
         {
             if (_masterServer == "https://purrbalancer.riten.dev:8080/")
             {
-                _masterServer = "https://purrtransport.purrservers.com/";
+                _masterServer = DefaultBalancerUrl;
                 UnityEditor.EditorUtility.SetDirty(this);
                 UnityEditor.AssetDatabase.SaveAssets();
                 UnityEditor.AssetDatabase.Refresh();
@@ -693,6 +949,9 @@ namespace PurrNet.Transports
         /// sane minimum so a punch always gets a few retries.
         /// </summary>
         private float P2PResolveTimeout => Mathf.Max(1f, _natResolveTimeout);
+
+        // On the relay and trying a direct connection, which falls back to the relay when it takes too long.
+        internal override bool isFinishingConnection => clientSessionLink == SessionLink.Resolving;
 
         /// <summary>NAT punching is only relevant on the (non-pipe) UDP transport.</summary>
         private bool clientNatEnabled => _isUsingUDP && !_isPipeMode && _udpClient?.NatPunchEnabled == true;
@@ -766,6 +1025,7 @@ namespace PurrNet.Transports
 
         private void OnEnable()
         {
+            InitializeHostingMode();
             _serverListener = new EventBasedNetListener();
             _clientListener = new EventBasedNetListener();
 
@@ -777,6 +1037,7 @@ namespace PurrNet.Transports
                 EnableStatistics = false,
                 IPv6Enabled = false,
                 ReliableRepairs = true,
+                UseNativeSockets = true,
                 DisconnectTimeout = Mathf.RoundToInt(_timeoutInSeconds * 1000)
             };
 
@@ -788,6 +1049,7 @@ namespace PurrNet.Transports
                 EnableStatistics = false,
                 IPv6Enabled = false,
                 ReliableRepairs = true,
+                UseNativeSockets = true,
                 DisconnectTimeout = Mathf.RoundToInt(_timeoutInSeconds * 1000)
             };
 
@@ -850,9 +1112,10 @@ namespace PurrNet.Transports
         public bool hostUsesWebRtc => _server?.isWebRtc == true;
 
         /// <summary>Whether the local client's connection to the relay uses WebRTC.</summary>
-        public bool clientUsesWebRtc => _client?.isWebRtc == true;
+        public bool clientUsesWebRtc => consensus ? clientConnectionProtocol == ConnectionProtocol.WebRTC : _client?.isWebRtc == true;
         private HostJoinInfo _hostJoinInfo;
         private string _hostJoinKey;
+        private int _listenAttempts;
         private string hostJoinKey => $"{_host}|{_roomName}|{projectKey}";
         readonly TcpConfig _tcpConfig = new(noDelay: true, sendTimeout: 0, receiveTimeout: 0);
 
@@ -1310,12 +1573,26 @@ namespace PurrNet.Transports
         [StripInClientOnlyBuild]
         public async void Listen(ushort port)
         {
+            if (consensus)
+            {
+                PurrLogger.LogError("Consensus has no server. Create the room with NetworkManager.StartHost().");
+                return;
+            }
+
+            // StopListening cancels this: an attempt that finishes after that must not touch the one that replaced it.
+            var token = new CancellationTokenSource();
+            var attempt = ++_listenAttempts;
             try
             {
                 if (listenerState != ConnectionState.Disconnected)
                     StopListening();
 
                 listenerState = ConnectionState.Connecting;
+
+                // Made up before anything is waited for, so roomName already says it when Listen returns.
+                bool discovered = localDiscovery && !_hasPreparedHostMigration;
+                if (discovered)
+                    NewLocalRoom();
 
                 _server = PurrWebClient.Create(ushort.MaxValue, 5000, _tcpConfig);
 
@@ -1326,7 +1603,6 @@ namespace PurrNet.Transports
 
                 try
                 {
-                    var token = new CancellationTokenSource();
                     AddCancellation(token, true);
 
                     if (_hasPreparedHostMigration)
@@ -1344,17 +1620,42 @@ namespace PurrNet.Transports
                         if (!hasRegionAndHost)
                         {
                             var relayServer = await PurrTransportUtils.GetRelayServerAsync(_masterServer, token);
+                            if (token.IsCancellationRequested)
+                                return;
                             _region = relayServer.region;
                             _host = relayServer.host;
                         }
 
+                        if (discovered)
+                        {
+                            await AnnounceLocalRoom(token);
+                            if (token.IsCancellationRequested)
+                                return;
+                        }
+
+                        bool roomExists = _hostJoinKey == hostJoinKey &&
+                                          await PurrTransportUtils.RoomExistsAsync(_masterServer, _roomName, projectKey);
                         if (token.IsCancellationRequested)
                             return;
 
-                        if (_hostJoinKey != hostJoinKey ||
-                            !await PurrTransportUtils.RoomExistsAsync(_masterServer, _roomName, projectKey))
+                        if (!roomExists)
                         {
-                            _hostJoinInfo = await PurrTransportUtils.Alloc(_masterServer, _region, _roomName, token, projectKey);
+                            var joinKey = hostJoinKey;
+                            var joinInfo = await PurrTransportUtils.Alloc(_masterServer, _region, _roomName, token, projectKey);
+                            if (token.IsCancellationRequested)
+                            {
+                                // Stopped but not replaced: remember the room, so the next attempt reuses it.
+                                if (attempt == _listenAttempts && joinKey == hostJoinKey)
+                                {
+                                    _hostJoinInfo = joinInfo;
+                                    _hostJoinKey = joinKey;
+                                    if (clientState == ConnectionState.Disconnected)
+                                        _migrationGeneration = joinInfo.hasMigrationGeneration ? joinInfo.migrationGeneration : null;
+                                }
+                                return;
+                            }
+
+                            _hostJoinInfo = joinInfo;
                             _migrationGeneration = _hostJoinInfo.hasMigrationGeneration
                                 ? _hostJoinInfo.migrationGeneration
                                 : null;
@@ -1376,6 +1677,8 @@ namespace PurrNet.Transports
                         _udpServer.NatPunchEnabled = attemptDirectConnection;
                         _udpServer.StartInManualMode(0);
                         var addresses = await Dns.GetHostAddressesAsync(_host);
+                        if (token.IsCancellationRequested)
+                            return;
                         var ipv4 = addresses.FirstOrDefault(ip => ip.AddressFamily == AddressFamily.InterNetwork)
                                    ?? IPAddress.Any;
                         _relayUdpEndPoint = new IPEndPoint(ipv4, _hostJoinInfo.udpPortV2);
@@ -1397,6 +1700,9 @@ namespace PurrNet.Transports
                     }
                 }
                 catch (OperationCanceledException)
+                {
+                }
+                catch (Exception) when (token.IsCancellationRequested)
                 {
                 }
                 catch (RelayRefusedException e)
@@ -1466,6 +1772,11 @@ namespace PurrNet.Transports
 
         public void Disconnect()
         {
+            if (consensus)
+            {
+                stopSimulation?.Invoke();
+                return;
+            }
             ClearWebRtcPeers(false);
             if (clientState != ConnectionState.Disconnected)
                 onDisconnected?.Invoke(default, DisconnectReason.ClientRequest, false);
@@ -1500,14 +1811,21 @@ namespace PurrNet.Transports
 
         public async void Connect(string ip, ushort port)
         {
+            if (consensus)
+            {
+                PurrLogger.LogError("Join a consensus room through NetworkManager.StartClient().");
+                return;
+            }
+
+            // Disconnect cancels this: an attempt that finishes after that must not touch the one that replaced it.
+            var token = new CancellationTokenSource();
             try
             {
                 if (clientState != ConnectionState.Disconnected)
                     Disconnect();
 
+                AddCancellation(token, false);
                 clientState = ConnectionState.Connecting;
-
-                var token = new CancellationTokenSource();
 
                 while (listenerState == ConnectionState.Connecting)
                     await UnityLatestUpdate.Yield();
@@ -1521,15 +1839,23 @@ namespace PurrNet.Transports
                 _client.onDisconnect += OnClientDisconnected;
                 _client.onError += OnError;
 
-                AddCancellation(token, false);
+                // A host's own client is in the room it just made; any other asks which room this machine hosts.
+                bool rejoinRoom = keepRoomForTransfer && !string.IsNullOrEmpty(_roomName);
+                if (localDiscovery && listenerState != ConnectionState.Connected && !rejoinRoom)
+                {
+                    await FindLocalRoom(() => !token.IsCancellationRequested);
+                    if (token.IsCancellationRequested)
+                        return;
+                }
 
-                _clientJoinInfo = await PurrTransportUtils.Join(_masterServer, _roomName, token, projectKey);
+                var joinInfo = await PurrTransportUtils.Join(_masterServer, _roomName, token, projectKey);
+                if (token.IsCancellationRequested)
+                    return;
+
+                _clientJoinInfo = joinInfo;
                 _migrationGeneration = _clientJoinInfo.hasMigrationGeneration ? _clientJoinInfo.migrationGeneration : null;
                 _relayRoomName = RelayNameOf(_clientJoinInfo.roomName, _roomName);
                 NoteRelayUsage(_clientJoinInfo.usage);
-
-                if (token.IsCancellationRequested)
-                    return;
 
                 if (Application.platform != RuntimePlatform.WebGLPlayer)
                 {
@@ -1538,6 +1864,9 @@ namespace PurrNet.Transports
                     _udpClient.StartInManualMode(0);
 
                     var addresses = await Dns.GetHostAddressesAsync(_clientJoinInfo.host);
+                    if (token.IsCancellationRequested)
+                        return;
+
                     var ipv4 = addresses.FirstOrDefault(ipArd => ipArd.AddressFamily == AddressFamily.InterNetwork)
                                ?? IPAddress.Any;
 
@@ -1556,6 +1885,9 @@ namespace PurrNet.Transports
 
                     _client.Connect(builder.Uri, _clientJoinInfo.webRtcUrl);
                 }
+            }
+            catch (Exception) when (token.IsCancellationRequested)
+            {
             }
             catch (OperationCanceledException)
             {
@@ -1666,6 +1998,11 @@ namespace PurrNet.Transports
 
         public void SendToServer(ByteData data, Channel method = Channel.ReliableOrdered)
         {
+            if (consensus)
+            {
+                PurrLogger.LogError("Consensus has no server. Send simulation commands or switch to Player Hosted.");
+                return;
+            }
             if (clientState != ConnectionState.Connected)
                 return;
 
@@ -1723,6 +2060,11 @@ namespace PurrNet.Transports
         /// <summary>Connect in pipe mode with optional WebRTC and WebSocket fallback for browsers.</summary>
         public async void ConnectAsPipe(string relayHost, int udpPort, int wsPort, string webRtcUrl)
         {
+            if (consensus)
+            {
+                PurrLogger.LogError("A consensus room cannot use pipe mode. Use NetworkManager.StartClient() to join.");
+                return;
+            }
             try
             {
                 if (_isPipeMode && clientState != ConnectionState.Disconnected)
@@ -1874,6 +2216,7 @@ namespace PurrNet.Transports
         /// </summary>
         public void DisconnectPipe()
         {
+            if (consensus) return;
             _isPipeMode = false;
             _pipeConnId = 0;
 
@@ -1898,6 +2241,7 @@ namespace PurrNet.Transports
 
         public void CloseConnection(Connection conn)
         {
+            if (consensus) return;
             if (_webRtcPeers.ContainsKey(conn.connectionId))
                 _rejectedWebRtcPeers.Add(conn.connectionId);
             RemoveHostWebRtcPeer(conn.connectionId);

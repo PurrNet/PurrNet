@@ -2,9 +2,9 @@
     "name": "Unity.PurrNet.Codegen",
     "rootNamespace": "PurrNet.Codegen",
     "references": [
-        "GUID:629ad64ea20117f43b28b33033f75b88",
         "GUID:6e20f757a1bae164fa42750dd2b27dcb",
-        "GUID:f51ebe6a0ceec4240a699833d6309b23"
+        "GUID:f51ebe6a0ceec4240a699833d6309b23",
+        "GUID:5a0ba52ecc0962c45a5f7f93997506a5"
     ],
     "includePlatforms": [
         "Editor"

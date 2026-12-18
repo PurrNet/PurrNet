@@ -27,6 +27,16 @@
     "defineConstraints": [],
     "versionDefines": [
         {
+            "name": "dev.purrnet.cheetah",
+            "expression": "",
+            "define": "PURRNET_CHEETAH"
+        },
+        {
+            "name": "dev.purrnet.simulation",
+            "expression": "",
+            "define": "PURRNET_SIMULATION"
+        },
+        {
             "name": "com.v0lt.editor-attributes",
             "expression": "",
             "define": "EDITOR_ATTRIBUTES_PACKAGE"
@@ -50,11 +60,6 @@
             "name": "com.rlabrecque.steamworks.net",
             "expression": "",
             "define": "STEAMWORKS_NET_PACKAGE"
-        },
-        {
-            "name": "com.edgegap.unity-servers-plugin",
-            "expression": "",
-            "define": "EDGEGAP_PURRNET_SUPPORT"
         },
         {
             "name": "com.unity.multiplayer.playmode",

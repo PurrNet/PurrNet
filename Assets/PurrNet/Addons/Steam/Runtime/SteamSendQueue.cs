@@ -242,6 +242,15 @@ namespace PurrNet.Steam
                 : DisconnectReason.Timeout;
         }
 
+        /// <summary>
+        /// True when the other side closed the connection on purpose. Steam reads ClosedByPeer as soon as the close
+        /// arrives, but posts the status callback only on the next SteamAPI.RunCallbacks, so sends in between fail.
+        /// </summary>
+        internal static bool PeerLeft(ESteamNetworkingConnectionState state)
+        {
+            return state == ESteamNetworkingConnectionState.k_ESteamNetworkingConnectionState_ClosedByPeer;
+        }
+
         internal static string Describe(ISteamSockets sockets, HSteamNetConnection conn, out bool peerGone,
             out ESteamNetworkingConnectionState state)
         {

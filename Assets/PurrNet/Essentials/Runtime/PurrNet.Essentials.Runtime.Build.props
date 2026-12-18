@@ -1,0 +1,9 @@
+<Project>
+  <PropertyGroup>
+    <_PurrNetApplicationConstantsFile>$(SolutionDir)ProjectSettings/ApplicationConstants.json</_PurrNetApplicationConstantsFile>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(SolutionDir)' != '' And Exists('$(_PurrNetApplicationConstantsFile)')">
+    <AdditionalFile Include="$(_PurrNetApplicationConstantsFile)" />
+    <CustomAdditionalCompileInputs Include="$(_PurrNetApplicationConstantsFile)" />
+  </ItemGroup>
+</Project>

@@ -7,7 +7,9 @@ namespace PurrNet
     {
         [Header("Debug")]
         [SerializeField] private bool _debugGizmos;
+#if UNITY_EDITOR
         [SerializeField] private float _debugTextOffset = 2f;
+#endif
 
         private double3 _prePredictionTarget;
 
@@ -134,7 +136,7 @@ namespace PurrNet
                           $"Correcting: {(amIController ? "-" : _lastCorrectionReason)}\n" +
                           $"---\n" +
                           $"Buffer: {_bufferCount}/{BUFFER_SIZE}\n" +
-                          $"Sample: {_bufferSampleMode}\n" +
+                          $"Sample: {FormatBufferSampleMode()}\n" +
                           $"Span: {bufferSpan:F3}s\n" +
                           $"Delay: {interpolationDelay:F3}s\n" +
                           $"Predict: {_predictionFactor:F2}\n" +

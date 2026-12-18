@@ -13,7 +13,7 @@ namespace PurrNet
         [Tooltip("If enabled, new server will also start as client (server+client)")]
         [UsedImplicitly] public bool migrateAsHost;
 
-        [Tooltip("Unsafe: include player reconnect cookies in player snapshots so a promoted peer can preserve PlayerIDs.")]
+        [Tooltip("Send every client a hash of each player's reconnect cookie, so a promoted host recognises returning players and they keep their PlayerID.")]
         [UsedImplicitly] public bool sharePlayerCookiesWithPeers;
     }
 
@@ -412,6 +412,18 @@ namespace PurrNet
         public SceneCleanupMode SceneCleanupModeOnDisconnect()
         {
             return _defaultSceneRules.sceneCleanupModeOnDisconnect;
+        }
+
+        /// <summary>
+        /// Sets what happens to scenes when a manager on these rules disconnects. The disconnect cleanup reads
+        /// it each time it runs, so it also applies to a cleanup already under way.
+        /// This changes the rules themselves, for every manager using them (and the asset, in the editor):
+        /// to change one manager only, set it on a copy (<c>Instantiate(rules)</c>) and give the manager that
+        /// copy with <see cref="NetworkManager.SetNetworkRules"/>.
+        /// </summary>
+        public void SetSceneCleanupModeOnDisconnect(SceneCleanupMode mode)
+        {
+            _defaultSceneRules.sceneCleanupModeOnDisconnect = mode;
         }
 
         public bool ShouldAlwaysIncludeDontDestroyOnLoadScene()

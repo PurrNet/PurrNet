@@ -167,7 +167,8 @@ namespace PurrNet.Editor
         {
             bool willStartServer = manager.shouldAutoStartServer;
             bool willStartClient = manager.shouldAutoStartClient;
-            string status = willStartClient && willStartServer ? "HOST" :
+            string status = InConsensus(manager) ? "CONSENSUS" :
+                willStartClient && willStartServer ? "HOST" :
                 willStartClient ? "CLIENT" :
                 willStartServer ? "SERVER" : "NONE";
 
@@ -347,6 +348,11 @@ namespace PurrNet.Editor
 
         private void DrawPlayerDetails(PlayerID playerId)
         {
+            if (InConsensus(_networkManager))
+            {
+                EditorGUILayout.LabelField(_networkManager.localPlayer == playerId ? "Local player" : "Remote player");
+                return;
+            }
             EditorGUI.indentLevel++;
             EditorGUILayout.LabelField("Owned Objects:",
                 _networkManager.GetAllPlayerOwnedIds(playerId, _networkManager.isServer).Count.ToString());
@@ -391,10 +397,27 @@ namespace PurrNet.Editor
             EditorGUILayout.IntSlider(_tickRate, 1, 128, new GUIContent("Tick Rate"));
         }
 
+        private static bool InConsensus(INetworkManager manager) =>
+            manager is NetworkManager net && net.transport is PurrTransport p && p.consensus;
+
         public static void RenderStartStopButtons(INetworkManager manager)
         {
             GUILayout.BeginHorizontal();
             GUI.enabled = Application.isPlaying;
+
+            if (InConsensus(manager))
+            {
+                if (manager.clientState == ConnectionState.Disconnected)
+                {
+                    if (GUILayout.Button("Create Room")) ((NetworkManager)manager).StartHost();
+                    if (GUILayout.Button("Join Room")) manager.StartClient();
+                }
+                else if (GUILayout.Button(manager.clientState == ConnectionState.Connecting ? "Cancel" : "Leave Room"))
+                    manager.StopClient();
+                GUI.enabled = true;
+                GUILayout.EndHorizontal();
+                return;
+            }
 
             RenderServerButton(manager);
             RenderClientButton(manager);
