@@ -2485,6 +2485,9 @@ namespace PurrNet
             // Set and cleared only here, as in PromoteToServer.
             isTranferingToNewServer = true;
             bool transferred = false;
+            var purrTransport = _transport as PurrTransport;
+            if (purrTransport)
+                purrTransport.keepRoomForTransfer = true;
 
             try
             {
@@ -2497,6 +2500,8 @@ namespace PurrNet
             finally
             {
                 isTranferingToNewServer = false;
+                if (purrTransport)
+                    purrTransport.keepRoomForTransfer = false;
             }
 
             if (!transferred)
