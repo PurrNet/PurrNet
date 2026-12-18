@@ -635,6 +635,137 @@ namespace LiteNetLib
         public void Send(ReadOnlySpan<byte> data, DeliveryMethod deliveryMethod) =>
             SendInternal(data, 0, deliveryMethod, null);
 
+        /// <summary>
+        /// Send a prefixed payload to peer (channel - 0) without copying into an intermediate buffer.
+        /// </summary>
+        public void Send(ReadOnlySpan<byte> prefix, ReadOnlySpan<byte> data, DeliveryMethod deliveryMethod)
+        {
+            if (prefix.IsEmpty)
+            {
+                SendInternal(data, 0, deliveryMethod, null);
+                return;
+            }
+            SendInternal(prefix, data, 0, deliveryMethod, null);
+        }
+
+        protected void SendInternal(
+            ReadOnlySpan<byte> prefix,
+            ReadOnlySpan<byte> data,
+            byte channelNumber,
+            DeliveryMethod deliveryMethod,
+            object userData)
+        {
+            if (_connectionState != ConnectionState.Connected || channelNumber >= ChannelsCount)
+                return;
+
+            PacketProperty property;
+            BaseChannel channel = null;
+
+            if (deliveryMethod == DeliveryMethod.Unreliable)
+            {
+                property = PacketProperty.Unreliable;
+            }
+            else
+            {
+                property = PacketProperty.Channeled;
+                channel = CreateChannel((byte)(channelNumber * NetConstants.ChannelTypeCount + (byte)deliveryMethod));
+            }
+
+            NetDebug.Write("[RS]Packet: " + property);
+
+            int headerSize = NetPacket.GetHeaderSize(property);
+            int mtu = _mtu;
+            int maxPacketSize = PacketSizeLimit(mtu, deliveryMethod);
+            int totalLength = prefix.Length + data.Length;
+            if (totalLength + headerSize > maxPacketSize)
+            {
+                if (deliveryMethod != DeliveryMethod.ReliableOrdered && deliveryMethod != DeliveryMethod.ReliableUnordered)
+                    throw new TooBigPacketException("Unreliable or ReliableSequenced packet size exceeded maximum of " + (mtu - headerSize) + " bytes, Check allowed size by GetMaxSinglePacketSize()");
+
+                int packetFullSize = maxPacketSize - headerSize;
+                int packetDataSize = packetFullSize - NetConstants.FragmentHeaderSize;
+                int totalPackets = totalLength / packetDataSize + (totalLength % packetDataSize == 0 ? 0 : 1);
+
+                if (totalPackets > NetManager.MaxFragmentsCount)
+                    throw new TooBigPacketException("Data was split in " + totalPackets + " fragments, which exceeds " + NetManager.MaxFragmentsCount);
+
+                ushort currentFragmentId = (ushort)Interlocked.Increment(ref _fragmentId);
+                int remaining = totalLength;
+                int logicalOffset = 0;
+
+                for (ushort partIdx = 0; partIdx < totalPackets; partIdx++)
+                {
+                    int sendLength = remaining > packetDataSize ? packetDataSize : remaining;
+
+                    NetPacket p = NetManager.PoolGetPacket(headerSize + sendLength + NetConstants.FragmentHeaderSize);
+                    p.Property = property;
+                    p.UserData = userData;
+                    p.FragmentId = currentFragmentId;
+                    p.FragmentPart = partIdx;
+                    p.FragmentsTotal = (ushort)totalPackets;
+                    p.MarkFragmented();
+
+                    var dst = new Span<byte>(p.RawData, NetConstants.FragmentedHeaderTotalSize, sendLength);
+                    int dstPos = 0;
+                    if (logicalOffset < prefix.Length)
+                    {
+                        int fromPrefix = Math.Min(sendLength, prefix.Length - logicalOffset);
+                        prefix.Slice(logicalOffset, fromPrefix).CopyTo(dst.Slice(0, fromPrefix));
+                        dstPos = fromPrefix;
+                    }
+                    if (dstPos < sendLength)
+                    {
+                        int dataOffset = logicalOffset + dstPos - prefix.Length;
+                        int fromData = sendLength - dstPos;
+                        data.Slice(dataOffset, fromData).CopyTo(dst.Slice(dstPos, fromData));
+                    }
+
+                    channel.AddToQueue(p);
+                    logicalOffset += sendLength;
+                    remaining -= sendLength;
+                }
+                return;
+            }
+
+            if (userData == null && totalLength > 0 && mtu <= NetConstants.MaxPacketSize && channel is ReliableChannel reliableChannel)
+            {
+                reliableChannel.AddToQueue(prefix, data, mtu);
+                return;
+            }
+
+            int size = headerSize + totalLength;
+            if (channel == null)
+            {
+                lock (_unreliableChannelLock)
+                {
+                    if (_unreliablePendingCount == _unreliableChannel.Length)
+                        Array.Resize(ref _unreliableChannel, _unreliablePendingCount * 2);
+
+                    var queued = _unreliableChannel[_unreliablePendingCount];
+                    if (queued == null)
+                        queued = NetManager.PoolGetPacket(size);
+                    else if (queued.RawData.Length < size)
+                        queued.RawData = new byte[size];
+                    queued.Size = size;
+                    queued.RawData[0] = (byte)PacketProperty.Unreliable;
+                    queued.UserData = userData;
+                    prefix.CopyTo(new Span<byte>(queued.RawData, headerSize, prefix.Length));
+                    if (!data.IsEmpty)
+                        data.CopyTo(new Span<byte>(queued.RawData, headerSize + prefix.Length, data.Length));
+                    _unreliableChannel[_unreliablePendingCount++] = queued;
+                }
+                return;
+            }
+
+            var packet = NetManager.PoolGetPacket(size);
+            packet.Property = property;
+            prefix.CopyTo(new Span<byte>(packet.RawData, headerSize, prefix.Length));
+            if (!data.IsEmpty)
+                data.CopyTo(new Span<byte>(packet.RawData, headerSize + prefix.Length, data.Length));
+            packet.UserData = userData;
+            channel.AddToQueue(packet);
+        }
+
         protected void SendInternal(
             ReadOnlySpan<byte> data,
             byte channelNumber,

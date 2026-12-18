@@ -9,7 +9,7 @@ namespace JamesFrowen.SimpleWeb
 {
     public static class SendLoopConfig
     {
-        public static volatile bool batchSend = false;
+        public static volatile bool batchSend = true;
         public static volatile bool sleepBeforeSend = false;
     }
 
@@ -82,10 +82,10 @@ namespace JamesFrowen.SimpleWeb
                                 return;
                             }
 
-                            int maxLength = msg.count + Constants.HeaderSize + Constants.MaskSize;
+                            int maxLength = msg.count + Constants.HeaderSize + (setMask ? Constants.MaskSize : 0);
 
                             // if next writer could overflow, write to stream and clear buffer
-                            if (offset + maxLength > bufferSize)
+                            if (offset > 0 && offset + maxLength > bufferSize)
                             {
                                 stream.Write(writeBuffer, 0, offset);
                                 offset = 0;
@@ -96,9 +96,8 @@ namespace JamesFrowen.SimpleWeb
                         }
 
                         // after no message in queue, send remaining messages
-                        // don't need to check offset > 0 because last message in queue will always be sent here
-
-                        stream.Write(writeBuffer, 0, offset);
+                        if (offset > 0)
+                            stream.Write(writeBuffer, 0, offset);
                     }
                     else
                     {
@@ -216,13 +215,15 @@ namespace JamesFrowen.SimpleWeb
 
     sealed class MaskHelper : IDisposable
     {
+        const int BatchSize = 256;
         readonly byte[] maskBuffer;
-        readonly RNGCryptoServiceProvider random;
+        readonly RandomNumberGenerator random;
+        int maskOffset = BatchSize;
 
         public MaskHelper()
         {
-            maskBuffer = new byte[4];
-            random = new RNGCryptoServiceProvider();
+            maskBuffer = new byte[BatchSize];
+            random = RandomNumberGenerator.Create();
         }
 
         public void Dispose()
@@ -232,8 +233,16 @@ namespace JamesFrowen.SimpleWeb
 
         public int WriteMask(byte[] buffer, int offset)
         {
-            random.GetBytes(maskBuffer);
-            Buffer.BlockCopy(maskBuffer, 0, buffer, offset, 4);
+            if (maskOffset >= BatchSize)
+            {
+                random.GetBytes(maskBuffer);
+                maskOffset = 0;
+            }
+            buffer[offset] = maskBuffer[maskOffset];
+            buffer[offset + 1] = maskBuffer[maskOffset + 1];
+            buffer[offset + 2] = maskBuffer[maskOffset + 2];
+            buffer[offset + 3] = maskBuffer[maskOffset + 3];
+            maskOffset += 4;
 
             return offset + 4;
         }

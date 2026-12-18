@@ -61,10 +61,11 @@ namespace JamesFrowen.SimpleWeb
                 try
                 {
                     TcpClient client = conn.client;
+                    Stream stream = new BufferedStream(conn.stream, 8192);
 
                     while (client.Connected)
                     {
-                        ReadOneMessage(config, readBuffer);
+                        ReadOneMessage(config, stream, readBuffer);
                     }
 
                     Log.Info($"{conn} Not Connected");
@@ -122,13 +123,12 @@ namespace JamesFrowen.SimpleWeb
             }
         }
 
-        static void ReadOneMessage(Config config, byte[] buffer)
+        static void ReadOneMessage(Config config, Stream stream, byte[] buffer)
         {
             (Connection conn, int maxMessageSize, bool expectMask, ConcurrentQueue<Message> queue,
                 BufferPool bufferPool) = config;
-            Stream stream = conn.stream;
 
-            Header header = ReadHeader(config, buffer);
+            Header header = ReadHeader(config, stream, buffer);
 
             int msgOffset = header.offset;
             header.offset = ReadHelper.Read(stream, buffer, header.offset, header.payloadLength);
@@ -154,7 +154,7 @@ namespace JamesFrowen.SimpleWeb
 
                 while (!header.finished)
                 {
-                    header = ReadHeader(config, buffer, opCodeContinuation: true);
+                    header = ReadHeader(config, stream, buffer, opCodeContinuation: true);
 
                     msgOffset = header.offset;
                     header.offset = ReadHelper.Read(stream, buffer, header.offset, header.payloadLength);
@@ -185,11 +185,10 @@ namespace JamesFrowen.SimpleWeb
             }
         }
 
-        static Header ReadHeader(Config config, byte[] buffer, bool opCodeContinuation = false)
+        static Header ReadHeader(Config config, Stream stream, byte[] buffer, bool opCodeContinuation = false)
         {
             (Connection conn, int maxMessageSize, bool expectMask, ConcurrentQueue<Message> queue,
                 BufferPool bufferPool) = config;
-            Stream stream = conn.stream;
             var header = new Header();
 
             // read 2

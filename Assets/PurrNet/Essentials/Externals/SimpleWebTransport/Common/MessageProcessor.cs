@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 
 namespace JamesFrowen.SimpleWeb
 {
@@ -88,10 +89,46 @@ namespace JamesFrowen.SimpleWeb
         public static void ToggleMask(byte[] src, int srcOffset, byte[] dst, int dstOffset, int messageLength,
             byte[] maskBuffer, int maskOffset)
         {
-            for (int i = 0; i < messageLength; i++)
+            if (messageLength <= 0)
+                return;
+
+            int i = 0;
+            if (messageLength >= 8)
             {
-                byte maskByte = maskBuffer[maskOffset + i % Constants.MaskSize];
-                dst[dstOffset + i] = (byte)(src[srcOffset + i] ^ maskByte);
+                uint mask32 = MemoryMarshal.Read<uint>(new ReadOnlySpan<byte>(maskBuffer, maskOffset, Constants.MaskSize));
+                ulong mask64 = ((ulong)mask32 << 32) | mask32;
+                var srcU64 = MemoryMarshal.Cast<byte, ulong>(new ReadOnlySpan<byte>(src, srcOffset, messageLength));
+                var dstU64 = MemoryMarshal.Cast<byte, ulong>(new Span<byte>(dst, dstOffset, messageLength));
+                for (int j = 0; j < srcU64.Length; j++)
+                    dstU64[j] = srcU64[j] ^ mask64;
+                i = srcU64.Length * 8;
+            }
+
+            byte m0 = maskBuffer[maskOffset];
+            byte m1 = maskBuffer[maskOffset + 1];
+            byte m2 = maskBuffer[maskOffset + 2];
+            byte m3 = maskBuffer[maskOffset + 3];
+
+            if (i + 4 <= messageLength)
+            {
+                int s = srcOffset + i;
+                int d = dstOffset + i;
+                dst[d] = (byte)(src[s] ^ m0);
+                dst[d + 1] = (byte)(src[s + 1] ^ m1);
+                dst[d + 2] = (byte)(src[s + 2] ^ m2);
+                dst[d + 3] = (byte)(src[s + 3] ^ m3);
+                i += 4;
+            }
+
+            if (i < messageLength)
+            {
+                dst[dstOffset + i] = (byte)(src[srcOffset + i] ^ m0);
+                if (++i < messageLength)
+                {
+                    dst[dstOffset + i] = (byte)(src[srcOffset + i] ^ m1);
+                    if (++i < messageLength)
+                        dst[dstOffset + i] = (byte)(src[srcOffset + i] ^ m2);
+                }
             }
         }
 

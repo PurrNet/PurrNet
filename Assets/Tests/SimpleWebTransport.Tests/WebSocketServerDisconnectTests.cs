@@ -47,5 +47,65 @@ namespace PurrNet.Tests
                 Assert.IsEmpty(fixture.unhandled, string.Join("\n", fixture.unhandled));
             }
         }
+
+        [Test]
+        public void ToggleMaskMatchesReferenceAcrossAllLengthsOffsetsAndInPlace()
+        {
+            var mask = new byte[] { 0x00, 0xAA, 0x55, 0xC3, 0x3C, 0xFF };
+            const int maskOffset = 1;
+
+            for (int len = 0; len <= 65; len++)
+            {
+                for (int offset = 0; offset < 4; offset++)
+                {
+                    var src = new byte[offset + len + 3];
+                    var expected = new byte[offset + len + 3];
+                    var dst = new byte[offset + len + 3];
+                    var inPlace = new byte[offset + len + 3];
+
+                    for (int i = 0; i < len; i++)
+                    {
+                        byte v = (byte)(i * 37 + offset * 11 + 3);
+                        src[offset + i] = v;
+                        inPlace[offset + i] = v;
+                        expected[offset + i] = (byte)(v ^ mask[maskOffset + (i % 4)]);
+                    }
+
+                    JamesFrowen.SimpleWeb.MessageProcessor.ToggleMask(src, offset, dst, offset, len, mask, maskOffset);
+                    JamesFrowen.SimpleWeb.MessageProcessor.ToggleMask(inPlace, offset, len, mask, maskOffset);
+
+                    CollectionAssert.AreEqual(expected, dst, $"copy len={len} offset={offset}");
+                    CollectionAssert.AreEqual(expected, inPlace, $"in-place len={len} offset={offset}");
+                }
+            }
+        }
+
+        [Test]
+        public void BufferPoolReleaseResetsReleaseCounterAcrossReuse()
+        {
+            var pool = new JamesFrowen.SimpleWeb.BufferPool(5, 20, 4096);
+            var first = pool.Take(64);
+            first.Release();
+
+            // Repeated take/release must never leave releasesRequired negative or leak the buffer.
+            for (int i = 0; i < 16; i++)
+            {
+                var reused = pool.Take(64);
+                Assert.AreSame(first, reused);
+                reused.Release();
+            }
+
+            var shared = pool.Take(64);
+            Assert.AreSame(first, shared);
+            shared.SetReleasesRequired(2);
+            shared.Release();
+            var other = pool.Take(64);
+            Assert.AreNotSame(shared, other);
+            other.Release();
+            shared.Release();
+            var returned = pool.Take(64);
+            Assert.IsTrue(ReferenceEquals(returned, shared) || ReferenceEquals(returned, other));
+            returned.Release();
+        }
     }
 }

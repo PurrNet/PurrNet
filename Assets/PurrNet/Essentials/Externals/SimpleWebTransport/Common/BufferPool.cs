@@ -51,6 +51,7 @@ namespace JamesFrowen.SimpleWeb
             int newValue = Interlocked.Decrement(ref releasesRequired);
             if (newValue <= 0)
             {
+                releasesRequired = 0;
                 count = 0;
                 owner?.Return(this);
             }
@@ -64,7 +65,7 @@ namespace JamesFrowen.SimpleWeb
 
         public void CopyTo(byte[] target, int offset)
         {
-            if (count > (target.Length + offset))
+            if (count > (target.Length - offset))
                 throw new ArgumentException($"{nameof(count)} was greater than {nameof(target)}.length",
                     nameof(target));
 
@@ -93,7 +94,8 @@ namespace JamesFrowen.SimpleWeb
                     nameof(length));
 
             count = length;
-            Marshal.Copy(bufferPtr, array, 0, length);
+            if (length > 0)
+                Marshal.Copy(bufferPtr, array, 0, length);
         }
 
         public ArraySegment<byte> ToSegment()

@@ -140,17 +140,24 @@ namespace LiteNetLib
             AddToPeerChannelSendQueue();
         }
 
-        internal void AddToQueue(ReadOnlySpan<byte> data, int mtu)
+        internal void AddToQueue(ReadOnlySpan<byte> data, int mtu) =>
+            AddToQueue(ReadOnlySpan<byte>.Empty, data, mtu);
+
+        internal void AddToQueue(ReadOnlySpan<byte> prefix, ReadOnlySpan<byte> data, int mtu)
         {
             lock (OutgoingQueue)
             {
-                if (!TryAppendToTail(data, mtu))
+                if (!TryAppendToTail(prefix, data, mtu))
                 {
+                    int totalLength = prefix.Length + data.Length;
                     var packet = Peer.NetManager.PoolGetPacket(mtu);
                     packet.Property = PacketProperty.Channeled;
-                    packet.Size = NetConstants.ChanneledHeaderSize + data.Length;
+                    packet.Size = NetConstants.ChanneledHeaderSize + totalLength;
                     packet.UserData = null;
-                    data.CopyTo(new Span<byte>(packet.RawData, NetConstants.ChanneledHeaderSize, data.Length));
+                    if (!prefix.IsEmpty)
+                        prefix.CopyTo(new Span<byte>(packet.RawData, NetConstants.ChanneledHeaderSize, prefix.Length));
+                    if (!data.IsEmpty)
+                        data.CopyTo(new Span<byte>(packet.RawData, NetConstants.ChanneledHeaderSize + prefix.Length, data.Length));
                     OutgoingQueue.Enqueue(packet);
                     _mergeTail = packet;
                 }
@@ -158,16 +165,21 @@ namespace LiteNetLib
             AddToPeerChannelSendQueue();
         }
 
-        private bool TryAppendToTail(ReadOnlySpan<byte> data, int mtu)
+        private bool TryAppendToTail(ReadOnlySpan<byte> prefix, ReadOnlySpan<byte> data, int mtu)
         {
             var packet = _mergeTail;
-            if (packet == null || OutgoingQueue.Count == 0 || data.Overlaps(new ReadOnlySpan<byte>(packet.RawData)))
+            if (packet == null || OutgoingQueue.Count == 0)
                 return false;
 
+            var packetSpan = new ReadOnlySpan<byte>(packet.RawData);
+            if ((!prefix.IsEmpty && prefix.Overlaps(packetSpan)) || data.Overlaps(packetSpan))
+                return false;
+
+            int totalLength = prefix.Length + data.Length;
             int headerSize = NetConstants.ChanneledHeaderSize;
             bool merged = packet.Property == PacketProperty.ReliableMerged;
             int firstSize = packet.Size - headerSize;
-            int size = packet.Size + data.Length + MergeHeaderSize + (merged ? 0 : MergeHeaderSize);
+            int size = packet.Size + totalLength + MergeHeaderSize + (merged ? 0 : MergeHeaderSize);
             if (size + MergeSizeThreshold > mtu || size > packet.RawData.Length)
                 return false;
 
@@ -179,8 +191,12 @@ namespace LiteNetLib
                 packet.Property = PacketProperty.ReliableMerged;
             }
 
-            FastBitConverter.GetBytes(packet.RawData, packet.Size, (ushort)data.Length);
-            data.CopyTo(new Span<byte>(packet.RawData, packet.Size + MergeHeaderSize, data.Length));
+            FastBitConverter.GetBytes(packet.RawData, packet.Size, (ushort)totalLength);
+            int writePos = packet.Size + MergeHeaderSize;
+            if (!prefix.IsEmpty)
+                prefix.CopyTo(new Span<byte>(packet.RawData, writePos, prefix.Length));
+            if (!data.IsEmpty)
+                data.CopyTo(new Span<byte>(packet.RawData, writePos + prefix.Length, data.Length));
             packet.Size = size;
             return true;
         }

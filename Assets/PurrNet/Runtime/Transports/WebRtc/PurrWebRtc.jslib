@@ -4,12 +4,44 @@ var PurrRtcUtf8Deps = LibraryManager.library['$UTF8ToString'] ? ['$UTF8ToString'
 
 // Data-channel delivery values match LiteNetLib's DeliveryMethod enum.
 var PurrRtcLibrary = {
+    $PurrRtc__deps: ['malloc', 'free'],
     $PurrRtc: {
         nextId: 1,
         sessions: {},
         setupTimeout: 4000,
         unreliableBufferLimit: 64 * 1024,
         reliableBufferLimit: 1024 * 1024,
+        recvPtr: 0,
+        recvCap: 0,
+        recvBusy: false,
+        sendBuf: null,
+
+        acquireRecv: function (length) {
+            if (length <= 0) return 0;
+            if (!PurrRtc.recvBusy) {
+                if (length > PurrRtc.recvCap) {
+                    var nextCap = PurrRtc.recvCap || 4096;
+                    while (nextCap < length) nextCap *= 2;
+                    var nextPtr = _malloc(nextCap);
+                    if (!nextPtr) return 0;
+                    if (PurrRtc.recvPtr) _free(PurrRtc.recvPtr);
+                    PurrRtc.recvPtr = nextPtr;
+                    PurrRtc.recvCap = nextCap;
+                }
+                PurrRtc.recvBusy = true;
+                return PurrRtc.recvPtr;
+            }
+            return _malloc(length);
+        },
+
+        releaseRecv: function (pointer) {
+            if (!pointer) return;
+            if (pointer === PurrRtc.recvPtr && PurrRtc.recvBusy) {
+                PurrRtc.recvBusy = false;
+            } else {
+                _free(pointer);
+            }
+        },
 
         live: function (session) {
             return session.active && PurrRtc.sessions[session.id] === session;
@@ -85,7 +117,7 @@ var PurrRtcLibrary = {
                     PurrRtc.fail(session, 'WebRTC received an invalid sequenced message.');
                     return;
                 }
-                var sequence = new DataView(event.data).getUint32(0, true);
+                var sequence = (bytes[0] | (bytes[1] << 8) | (bytes[2] << 16) | (bytes[3] << 24)) >>> 0;
                 if (session.receiveSequence !== null) {
                     var distance = (sequence - session.receiveSequence) >>> 0;
                     if (distance === 0 || distance >= 0x80000000) return;
@@ -224,17 +256,27 @@ var PurrRtcLibrary = {
                 PurrRtc.fail(session, 'WebRTC reliable send buffer is full.');
                 return;
             }
-            // WebAssembly memory and pooled C# buffers may change after this call.
-            var packet = new Uint8Array(wireLength);
+            // Copy out of WebAssembly memory into a reusable non-shared scratch buffer;
+            // RTCDataChannel.send copies the view synchronously before returning.
+            if (!PurrRtc.sendBuf || PurrRtc.sendBuf.length < wireLength) {
+                var cap = PurrRtc.sendBuf ? PurrRtc.sendBuf.length : 4096;
+                while (cap < wireLength) cap = Math.min(65535, cap * 2);
+                PurrRtc.sendBuf = new Uint8Array(cap);
+            }
+            var sendBuf = PurrRtc.sendBuf;
             if (method === 1) {
-                new DataView(packet.buffer).setUint32(0, session.sendSequence, true);
-                session.sendSequence = (session.sendSequence + 1) >>> 0;
-                packet.set(bytes, 4);
-            } else {
-                packet.set(bytes);
+                var seq = session.sendSequence;
+                session.sendSequence = (seq + 1) >>> 0;
+                sendBuf[0] = seq & 0xff;
+                sendBuf[1] = (seq >>> 8) & 0xff;
+                sendBuf[2] = (seq >>> 16) & 0xff;
+                sendBuf[3] = (seq >>> 24) & 0xff;
+                if (bytes.length > 0) sendBuf.set(bytes, 4);
+            } else if (bytes.length > 0) {
+                sendBuf.set(bytes, 0);
             }
             try {
-                channel.send(packet);
+                channel.send(sendBuf.subarray(0, wireLength));
             } catch (error) {
                 // Unreliable updates have no application-side retry queue.
                 if (!unreliable || !error || error.name !== 'OperationError')
@@ -249,11 +291,13 @@ var PurrRtcLibrary = {
             function () { {{{ makeDynCall('vi', 'opened') }}}(id); },
             function () { {{{ makeDynCall('vi', 'closed') }}}(id); },
             function (bytes, method) {
-                var pointer = _malloc(Math.max(1, bytes.length));
+                var length = bytes.length;
+                var pointer = PurrRtc.acquireRecv(length);
+                if (length > 0 && !pointer) return;
                 try {
-                    HEAPU8.set(bytes, pointer);
-                    {{{ makeDynCall('viiii', 'data') }}}(id, pointer, bytes.length, method);
-                } finally { _free(pointer); }
+                    if (length > 0) HEAPU8.set(bytes, pointer);
+                    {{{ makeDynCall('viiii', 'data') }}}(id, pointer, length, method);
+                } finally { PurrRtc.releaseRecv(pointer); }
             },
             function (message) {
                 var pointer = stringToNewUTF8(message);

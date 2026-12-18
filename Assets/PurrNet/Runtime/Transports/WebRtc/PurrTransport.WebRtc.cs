@@ -80,12 +80,14 @@ namespace PurrNet.Transports
         private bool clientUsesDirectWebRtc => _webRtcHost is { decided: true, direct: true };
 
         private bool HostUsesDirectWebRtc(int clientId) =>
-            _webRtcPeers.TryGetValue(clientId, out var session) && session.decided && session.direct;
+            _webRtcPeers.Count > 0 && _webRtcPeers.TryGetValue(clientId, out var session) && session.decided && session.direct;
 
         private int WebRtcP2pConnectionCount
         {
             get
             {
+                if (_webRtcPeers.Count == 0)
+                    return 0;
                 int count = 0;
                 foreach (var connection in _connections)
                     if (HostUsesDirectWebRtc(connection.connectionId))
@@ -96,7 +98,7 @@ namespace PurrNet.Transports
 
         public SessionLink GetSessionLink(Connection connection)
         {
-            if (!_connections.Contains(connection))
+            if (!HasConnection(connection.connectionId))
                 return SessionLink.None;
             return HostUsesDirectWebRtc(connection.connectionId) || _p2pSessionConns.Contains(connection.connectionId)
                 ? SessionLink.P2P : SessionLink.Relay;
@@ -155,7 +157,7 @@ namespace PurrNet.Transports
             if (asServer ? _webRtcPeers.ContainsKey(message.clientId) : _webRtcHost != null)
                 return;
             if (!webRtcP2PAvailable || (asServer && (_webRtcPeers.Count >= 1024 ||
-                _connections.Contains(new Connection(message.clientId)))))
+                HasConnection(message.clientId))))
             {
                 SendWebRtcControl(message, asServer, "failed");
                 return;
@@ -243,7 +245,7 @@ namespace PurrNet.Transports
                     if (session.asServer)
                     {
                         var conn = new Connection(session.clientId);
-                        if (_connections.Remove(conn))
+                        if (RemoveConnection(conn))
                             onDisconnected?.Invoke(conn, DisconnectReason.Timeout, true);
                         CloseConnection(new Connection(session.clientId));
                     }
@@ -307,7 +309,7 @@ namespace PurrNet.Transports
             if (!IsCurrentWebRtcSession(session) || session.failed)
                 return;
             var conn = new Connection(session.asServer ? session.clientId : 0);
-            bool connected = session.asServer ? _connections.Contains(conn) : clientState == ConnectionState.Connected;
+            bool connected = session.asServer ? HasConnection(conn.connectionId) : clientState == ConnectionState.Connected;
             if (!session.decided || !connected)
             {
                 var inbox = session.asServer ? _webRtcPeerInbox : _webRtcClientInbox;
@@ -338,12 +340,18 @@ namespace PurrNet.Transports
 
         private void PollWebRtcPeers()
         {
+            if (_webRtcPeers.Count == 0 && _webRtcHost == null)
+                return;
+
             _webRtcPeerScratch.Clear();
-            _webRtcPeerScratch.AddRange(_webRtcPeers.Values);
+            foreach (var session in _webRtcPeers.Values)
+                _webRtcPeerScratch.Add(session);
             if (_webRtcHost != null)
                 _webRtcPeerScratch.Add(_webRtcHost);
-            foreach (var session in _webRtcPeerScratch)
+
+            for (int i = 0; i < _webRtcPeerScratch.Count; i++)
             {
+                var session = _webRtcPeerScratch[i];
                 if (!IsCurrentWebRtcSession(session))
                     continue;
                 session.peer?.ProcessMessageQueue();
@@ -355,6 +363,7 @@ namespace PurrNet.Transports
                 else
                     Disconnect();
             }
+            _webRtcPeerScratch.Clear();
         }
     }
 }

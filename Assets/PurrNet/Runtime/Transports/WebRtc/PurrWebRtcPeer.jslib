@@ -10,10 +10,12 @@ var PurrRtcPeerLibrary = {
         maxCandidateBytes: 4096,
         maxCandidates: 64,
         maxSessionSignalBytes: 128 * 1024,
+        textEncoder: null,
 
         signalSize: function (json) {
             if (typeof json !== 'string' || json.length > PurrRtcPeer.maxSignalBytes) return -1;
-            var size = new TextEncoder().encode(json).length;
+            if (!PurrRtcPeer.textEncoder) PurrRtcPeer.textEncoder = new TextEncoder();
+            var size = PurrRtcPeer.textEncoder.encode(json).length;
             return size <= PurrRtcPeer.maxSignalBytes ? size : -1;
         },
 
@@ -199,11 +201,13 @@ var PurrRtcPeerLibrary = {
             function () { {{{ makeDynCall('vi', 'opened') }}}(id); },
             function () { {{{ makeDynCall('vi', 'closed') }}}(id); },
             function (bytes, method) {
-                var pointer = _malloc(Math.max(1, bytes.length));
+                var length = bytes.length;
+                var pointer = PurrRtc.acquireRecv(length);
+                if (length > 0 && !pointer) return;
                 try {
-                    HEAPU8.set(bytes, pointer);
-                    {{{ makeDynCall('viiii', 'data') }}}(id, pointer, bytes.length, method);
-                } finally { _free(pointer); }
+                    if (length > 0) HEAPU8.set(bytes, pointer);
+                    {{{ makeDynCall('viiii', 'data') }}}(id, pointer, length, method);
+                } finally { PurrRtc.releaseRecv(pointer); }
             },
             function (message) {
                 var pointer = stringToNewUTF8(message);

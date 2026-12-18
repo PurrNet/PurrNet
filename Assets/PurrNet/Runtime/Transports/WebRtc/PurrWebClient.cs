@@ -1,4 +1,5 @@
 using System;
+using System.Buffers;
 using System.Collections.Generic;
 using JamesFrowen.SimpleWeb;
 using UnityEngine;
@@ -55,9 +56,29 @@ namespace PurrNet.Transports
             public int generation;
             public EventKind kind;
             public byte[] data;
+            public int length;
             public byte deliveryMethod;
             public Exception error;
             public string signal;
+        }
+
+        private static void ReturnData(byte[] data, int length)
+        {
+            if (data != null && length > 0)
+                ArrayPool<byte>.Shared.Return(data);
+        }
+
+        private void ClearEvents()
+        {
+            while (_events.Count > 0)
+            {
+                var ev = _events.Dequeue();
+                if (ev.kind == EventKind.Data)
+                    ReturnData(ev.data, ev.length);
+            }
+#if UNITY_WEBGL && !UNITY_EDITOR
+            _queuedDataBytes = _queuedDataMessages = 0;
+#endif
         }
 
         private PurrWebClient(int maxMessageSize, int maxMessagesPerTick, TcpConfig tcpConfig)
@@ -80,13 +101,12 @@ namespace PurrNet.Transports
         {
             Stop();
             ++_generation;
-            _events.Clear();
+            ClearEvents();
             _discardQueuedData = false;
             _active = true;
             isWebRtc = false;
             ConnectionState = ClientState.Connecting;
 #if UNITY_WEBGL && !UNITY_EDITOR
-            _queuedDataBytes = _queuedDataMessages = 0;
             try
             {
                 _rtcId = PurrRtc_CreatePeer(initiator ? 1 : 0, iceServersJson, _maxMessageSize,
@@ -117,7 +137,7 @@ namespace PurrNet.Transports
 
             Stop();
             ++_generation;
-            _events.Clear();
+            ClearEvents();
             _discardQueuedData = false;
             _webSocketAddress = websocketAddress;
             _active = true;
@@ -125,7 +145,6 @@ namespace PurrNet.Transports
             ConnectionState = ClientState.Connecting;
 
 #if UNITY_WEBGL && !UNITY_EDITOR
-            _queuedDataBytes = _queuedDataMessages = 0;
             if (!string.IsNullOrWhiteSpace(webRtcUrl))
             {
                 try
@@ -257,12 +276,16 @@ namespace PurrNet.Transports
 #if UNITY_WEBGL && !UNITY_EDITOR
                 if (next.kind == EventKind.Data)
                 {
-                    _queuedDataBytes -= next.data.Length;
+                    _queuedDataBytes -= next.length;
                     --_queuedDataMessages;
                 }
 #endif
                 if (next.generation != _generation)
+                {
+                    if (next.kind == EventKind.Data)
+                        ReturnData(next.data, next.length);
                     continue;
+                }
                 ++count;
                 switch (next.kind)
                 {
@@ -274,10 +297,17 @@ namespace PurrNet.Transports
                         onDisconnect?.Invoke();
                         break;
                     case EventKind.Data:
-                        if (!_discardQueuedData)
+                        try
                         {
-                            receivedDeliveryMethod = next.deliveryMethod;
-                            onData?.Invoke(new ArraySegment<byte>(next.data));
+                            if (!_discardQueuedData)
+                            {
+                                receivedDeliveryMethod = next.deliveryMethod;
+                                onData?.Invoke(new ArraySegment<byte>(next.data, 0, next.length));
+                            }
+                        }
+                        finally
+                        {
+                            ReturnData(next.data, next.length);
                         }
                         break;
                     case EventKind.Error:
@@ -294,19 +324,19 @@ namespace PurrNet.Transports
             }
         }
 
-        private void Enqueue(EventKind kind, byte[] data = null, Exception error = null, byte deliveryMethod = 2,
+        private void Enqueue(EventKind kind, byte[] data = null, int length = 0, Exception error = null, byte deliveryMethod = 2,
             string signal = null)
         {
 #if UNITY_WEBGL && !UNITY_EDITOR
             if (kind == EventKind.Data)
             {
-                _queuedDataBytes += data.Length;
+                _queuedDataBytes += length;
                 ++_queuedDataMessages;
             }
 #endif
             _events.Enqueue(new PendingEvent
             {
-                generation = _generation, kind = kind, data = data, error = error,
+                generation = _generation, kind = kind, data = data, length = length, error = error,
                 deliveryMethod = deliveryMethod, signal = signal
             });
         }
@@ -393,10 +423,17 @@ namespace PurrNet.Transports
                 client.Disconnect();
                 return;
             }
-            var copy = new byte[count];
+            byte[] copy;
             if (count > 0)
+            {
+                copy = ArrayPool<byte>.Shared.Rent(count);
                 Marshal.Copy(pointer, copy, 0, count);
-            client.Enqueue(EventKind.Data, copy, deliveryMethod: (byte)deliveryMethod);
+            }
+            else
+            {
+                copy = Array.Empty<byte>();
+            }
+            client.Enqueue(EventKind.Data, copy, length: count, deliveryMethod: (byte)deliveryMethod);
         }
 
         [MonoPInvokeCallback(typeof(Action<int, IntPtr>))]

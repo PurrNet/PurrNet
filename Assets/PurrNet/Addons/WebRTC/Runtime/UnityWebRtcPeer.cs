@@ -1,4 +1,5 @@
 using System;
+using System.Buffers;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
@@ -68,8 +69,26 @@ namespace PurrNet.WebRTC
             public EventKind kind;
             public byte method;
             public byte[] data;
+            public int length;
             public string signal;
             public Exception error;
+        }
+
+        private static void ReturnData(byte[] data, int length)
+        {
+            if (data != null && length > 0)
+                ArrayPool<byte>.Shared.Return(data);
+        }
+
+        private void ClearEvents()
+        {
+            while (_events.Count != 0)
+            {
+                var ev = _events.Dequeue();
+                if (ev.kind == EventKind.Data)
+                    ReturnData(ev.data, ev.length);
+            }
+            _queuedBytes = _queuedMessages = 0;
         }
 
         private sealed class Session
@@ -102,8 +121,7 @@ namespace PurrNet.WebRTC
         public void ConnectPeer(bool initiator, string iceServersJson)
         {
             Release();
-            _events.Clear();
-            _queuedBytes = _queuedMessages = 0;
+            ClearEvents();
             var session = _session = new Session { generation = ++_generation, initiator = initiator };
             try
             {
@@ -218,17 +236,26 @@ namespace PurrNet.WebRTC
                         Fail(session, new IOException("WebRTC reliable send buffer is full."));
                     return;
                 }
-                var wire = new byte[wireLength];
-                if (method == 1)
+                if (method != 1 && data.Array != null && data.Offset == 0 && data.Count == data.Array.Length)
                 {
-                    uint sequence = session.sendSequence;
-                    session.sendSequence = unchecked(sequence + 1);
-                    for (int i = 0; i < 4; ++i)
-                        wire[i] = (byte)(sequence >> (i * 8));
+                    channel.Send(data.Array);
                 }
-                if (data.Count != 0)
-                    Buffer.BlockCopy(data.Array, data.Offset, wire, method == 1 ? 4 : 0, data.Count);
-                channel.Send(wire);
+                else
+                {
+                    var wire = new byte[wireLength];
+                    if (method == 1)
+                    {
+                        uint sequence = session.sendSequence;
+                        session.sendSequence = unchecked(sequence + 1);
+                        wire[0] = (byte)sequence;
+                        wire[1] = (byte)(sequence >> 8);
+                        wire[2] = (byte)(sequence >> 16);
+                        wire[3] = (byte)(sequence >> 24);
+                    }
+                    if (data.Count != 0)
+                        Buffer.BlockCopy(data.Array, data.Offset, wire, method == 1 ? 4 : 0, data.Count);
+                    channel.Send(wire);
+                }
             }
             catch (Exception exception)
             {
@@ -259,11 +286,15 @@ namespace PurrNet.WebRTC
                 var pending = _events.Dequeue();
                 if (pending.kind == EventKind.Data)
                 {
-                    _queuedBytes -= pending.data.Length;
+                    _queuedBytes -= pending.length;
                     --_queuedMessages;
                 }
                 if (pending.generation != generation)
+                {
+                    if (pending.kind == EventKind.Data)
+                        ReturnData(pending.data, pending.length);
                     continue;
+                }
                 switch (pending.kind)
                 {
                     case EventKind.Connected: onConnect?.Invoke(); break;
@@ -271,8 +302,15 @@ namespace PurrNet.WebRTC
                     case EventKind.Error: onError?.Invoke(pending.error); break;
                     case EventKind.Signal: onSignal?.Invoke(pending.signal); break;
                     case EventKind.Data:
-                        receivedDeliveryMethod = pending.method;
-                        onData?.Invoke(new ArraySegment<byte>(pending.data));
+                        try
+                        {
+                            receivedDeliveryMethod = pending.method;
+                            onData?.Invoke(new ArraySegment<byte>(pending.data, 0, pending.length));
+                        }
+                        finally
+                        {
+                            ReturnData(pending.data, pending.length);
+                        }
                         break;
                 }
             }
@@ -284,8 +322,7 @@ namespace PurrNet.WebRTC
             if (session == null)
                 return;
             Release();
-            _events.Clear();
-            _queuedBytes = _queuedMessages = 0;
+            ClearEvents();
             Enqueue(session, EventKind.Disconnected);
         }
 
@@ -457,13 +494,21 @@ namespace PurrNet.WebRTC
                     Fail(session, new IOException("WebRTC reliable receive queue is full."));
                 return;
             }
-            var data = new byte[length];
-            Buffer.BlockCopy(wire, prefix, data, 0, length);
+            byte[] data;
+            if (length > 0)
+            {
+                data = ArrayPool<byte>.Shared.Rent(length);
+                Buffer.BlockCopy(wire, prefix, data, 0, length);
+            }
+            else
+            {
+                data = Array.Empty<byte>();
+            }
             ++_queuedMessages;
             _queuedBytes += length;
             var pending = new PendingEvent
             {
-                generation = session.generation, kind = EventKind.Data, method = method, data = data
+                generation = session.generation, kind = EventKind.Data, method = method, data = data, length = length
             };
             if (session.connected)
                 _events.Enqueue(pending);
@@ -494,8 +539,7 @@ namespace PurrNet.WebRTC
             if (!IsCurrent(session))
                 return;
             Release();
-            _events.Clear();
-            _queuedBytes = _queuedMessages = 0;
+            ClearEvents();
             _events.Enqueue(new PendingEvent
             {
                 generation = session.generation, kind = EventKind.Error, error = exception
@@ -509,6 +553,12 @@ namespace PurrNet.WebRTC
             _session = null;
             if (session == null)
                 return;
+            while (session.earlyData.Count != 0)
+            {
+                var ev = session.earlyData.Dequeue();
+                if (ev.kind == EventKind.Data)
+                    ReturnData(ev.data, ev.length);
+            }
             foreach (var channel in session.channels)
             {
                 if (channel == null)

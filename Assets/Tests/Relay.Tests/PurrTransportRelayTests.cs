@@ -544,6 +544,34 @@ namespace PurrNet.Relay.Tests
         }
 
         [UnityTest]
+        public IEnumerator KickingMultipleClientsBackToBackDisconnectsAll()
+        {
+            var host = Create(true);
+            var first = Create(false);
+            var second = Create(false);
+            var third = Create(false);
+
+            yield return StartHost(host);
+            yield return StartClient(host, first);
+            yield return StartClient(host, second);
+            yield return StartClient(host, third);
+
+            host.transport.CloseConnection(host.connected[0]);
+            host.transport.CloseConnection(host.connected[1]);
+            host.transport.CloseConnection(host.connected[2]);
+
+            yield return Pump(() => first.transport.clientState == ConnectionState.Disconnected &&
+                                    second.transport.clientState == ConnectionState.Disconnected &&
+                                    third.transport.clientState == ConnectionState.Disconnected &&
+                                    host.disconnected.Count >= 3);
+
+            Assert.AreEqual(ConnectionState.Disconnected, first.transport.clientState);
+            Assert.AreEqual(ConnectionState.Disconnected, second.transport.clientState);
+            Assert.AreEqual(ConnectionState.Disconnected, third.transport.clientState);
+            Assert.AreEqual(3, host.disconnected.Count);
+        }
+
+        [UnityTest]
         public IEnumerator HostStoppingDisconnectsClients()
         {
             var host = Create(true);

@@ -159,7 +159,7 @@ namespace PurrNet.Transports
         static async Task<string> Get([UsedImplicitly] string url)
         {
 #if UNITY_WEB
-            var request = UnityWebRequest.Get(url);
+            using var request = UnityWebRequest.Get(url);
             request.SetRequestHeader("Cache-Control", "no-cache");
             request.useHttpContinue = false;
             var response = await request.SendWebRequest();
@@ -381,7 +381,7 @@ namespace PurrNet.Transports
                 server += "/";
 
             var url = $"{server}join";
-            var request = UnityWebRequest.Get(url);
+            using var request = UnityWebRequest.Get(url);
             request.useHttpContinue = false;
             request.SetRequestHeader("name", roomName);
             request.SetRequestHeader("Cache-Control", "no-cache");
@@ -477,7 +477,7 @@ namespace PurrNet.Transports
             if (!server.EndsWith("/"))
                 server += "/";
 
-            var request = UnityWebRequest.Get($"{server}{path}");
+            using var request = UnityWebRequest.Get($"{server}{path}");
             request.useHttpContinue = false;
             request.SetRequestHeader("Cache-Control", "no-cache");
             request.SetRequestHeader("name", relayRoomName);
@@ -524,7 +524,7 @@ namespace PurrNet.Transports
 #if UNITY_WEB
             var url = $"{server}allocate_ws";
 
-            var request = UnityWebRequest.Get(url);
+            using var request = UnityWebRequest.Get(url);
             request.SetRequestHeader("Accept", "application/json, application/vnd.purrnet.room-conflict+json");
             request.useHttpContinue = false;
             request.SetRequestHeader("Cache-Control", "no-cache");
