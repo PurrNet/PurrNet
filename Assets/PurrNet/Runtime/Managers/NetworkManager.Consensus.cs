@@ -14,6 +14,8 @@ namespace PurrNet
         private int _consensusSerial;
         private bool _claimed;
         private bool _createsRoom;
+        // Local Discovery is still asking the balancer: the simulation has no room to take yet.
+        private System.Threading.CancellationTokenSource _findingRoom;
         private string _consensusRoom;
         private int _consensusPort;
         private (Uri balancer, string project, string region) _consensusRoute;
@@ -55,7 +57,7 @@ namespace PurrNet
             request = () =>
             {
                 // A loopback-only adapter must never interpret a balancer port as a direct socket.
-                if (_consensusTransport == null || (!supportsRouting && _consensusRoute.balancer != null)) return default;
+                if (_consensusTransport == null || _findingRoom != null || (!supportsRouting && _consensusRoute.balancer != null)) return default;
                 _claimed = true;
                 return (_consensusSerial, _createsRoom, _consensusRoom, _consensusPort);
             };
@@ -92,15 +94,21 @@ namespace PurrNet
                 return;
             }
             if (!relay.ConsensusRoute(create, out int port, out var route)) return;
-            string room = relay.roomName;
-            if (create && string.IsNullOrEmpty(room)) room = relay.roomName = Guid.NewGuid().ToString("N");
-            if (string.IsNullOrEmpty(room) || room.Length > 64 || !ValidRoomName(room))
+            // A direct local address has no balancer to ask: there the Room Name is used as it is.
+            bool discover = relay.localDiscovery && route.balancer != null;
+            string room = discover ? create ? relay.NewLocalRoom() : null : relay.roomName;
+            if (create && string.IsNullOrEmpty(room)) room = relay.NewLocalRoom();
+            if (!(discover && !create) && (string.IsNullOrEmpty(room) || room.Length > 64 || !ValidRoomName(room)))
             {
-                PurrLogger.LogError("Set Room Name to 1–64 letters (A-Z, a-z), digits, underscores or hyphens.");
+                PurrLogger.LogError(relay.localDiscovery
+                    ? "Local Discovery needs the balancer, and Master Server is a direct local address. " +
+                      "Set the same Room Name on the creator and on this client (1–64 letters, digits, underscores or hyphens)."
+                    : "Set Room Name to 1–64 letters (A-Z, a-z), digits, underscores or hyphens.");
                 return;
             }
 
             _createsRoom = create;
+            _findingRoom = discover ? new System.Threading.CancellationTokenSource() : null;
             _consensusRoom = room;
             _consensusPort = port;
             _consensusRoute = route;
@@ -111,7 +119,42 @@ namespace PurrNet
             relay.stopSimulation = StopClient;
             int serial = _consensusSerial;
             relay.SimulationState(ConnectionState.Connecting);
-            if (CurrentConsensus(serial)) StartCoroutine(WaitForSimulation(serial));
+            if (!CurrentConsensus(serial)) return;
+            if (discover) FindConsensusRoom(serial, create);
+            else StartCoroutine(WaitForSimulation(serial));
+        }
+
+        // Local Discovery: the creator says which room it is about to make, a joiner waits for the
+        // room this machine hosts now. The simulation is given the room only when that is done.
+        private async void FindConsensusRoom(int serial, bool create)
+        {
+            var relay = _consensusTransport;
+            // Stopping cancels it, so an answer that comes late is never taken for the start that followed.
+            var cancellation = _findingRoom;
+            bool Waiting() => !cancellation.IsCancellationRequested && CurrentConsensus(serial);
+            string found;
+            try
+            {
+                found = create ? await relay.AnnounceLocalRoom(cancellation) : await relay.FindLocalRoom(Waiting);
+            }
+            catch (Exception e)
+            {
+                if (!Waiting()) return;
+                EndConsensus(serial, DisconnectReason.ConnectionFailed);
+                PurrLogger.LogError(e.Message);
+                return;
+            }
+            if (!Waiting()) return;
+            // Only a Room Name used with a balancer from before Local Discovery can be one the relay refuses.
+            if (string.IsNullOrEmpty(found) || found.Length > 64 || !ValidRoomName(found))
+            {
+                EndConsensus(serial, DisconnectReason.ConnectionFailed);
+                PurrLogger.LogError("Set Room Name to 1–64 letters (A-Z, a-z), digits, underscores or hyphens.");
+                return;
+            }
+            _consensusRoom = found;
+            _findingRoom = null;
+            StartCoroutine(WaitForSimulation(serial));
         }
 
         // The runner may start later in this frame, or be finishing its previous game.
@@ -198,6 +241,8 @@ namespace PurrNet
                 _consensusPlayer = null;
                 relay.stopSimulation = null;
                 _consensusTransport = null;
+                _findingRoom?.Cancel();
+                _findingRoom = null;
                 _consensusRoute = default;
                 try { relay.SimulationState(ConnectionState.Disconnected); }
                 finally

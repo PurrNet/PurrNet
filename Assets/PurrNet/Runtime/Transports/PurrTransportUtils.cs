@@ -244,6 +244,115 @@ namespace PurrNet.Transports
             return await Retry<ClientJoinInfo>(10, () => ActualClientJoinInfo(server, roomName, projectKey), cts);
         }
 
+        /// <summary>The balancer is one from before Local Discovery: a refusal with this code is not retried.</summary>
+        internal const string NoLocalDiscoveryCode = "no_local_discovery";
+        internal const string NoLocalDiscovery = "This Master Server has no Local Discovery, and this PurrTransport has no Room Name " +
+            "to use instead. Set the same Room Name on the host and on its clients.";
+
+        /// <summary>How long a client with Local Discovery waits for this machine's host to be in its room.</summary>
+        internal const float LocalDiscoveryWaitSeconds = 60f;
+
+        [Serializable]
+        private struct DiscoveredRoom
+        {
+            public string name;
+        }
+
+        /// <summary>
+        /// Local Discovery: tells the balancer which room this machine hosts now, so its clients find it
+        /// without a name. Called before the room is allocated.
+        /// </summary>
+        internal static async Task AnnounceRoom(string server, string tag, string roomName, CancellationTokenSource cts, string projectKey = null)
+        {
+            await Retry<string>(10, () => DiscoveryRequest(server, "announce", tag, roomName, null, false, projectKey), cts);
+        }
+
+        /// <summary>
+        /// Local Discovery: the room this machine hosts now, waiting for its host to be in it while
+        /// <paramref name="waiting"/> answers true. <paramref name="last"/> is the room this client was in
+        /// before, which is still found while it exists.
+        /// </summary>
+        internal static async Task<string> FindRoom(string server, string tag, string last, bool consensus, Func<bool> waiting, string projectKey = null)
+        {
+            Exception failure = null;
+            for (float waited = 0f; waited < LocalDiscoveryWaitSeconds;)
+            {
+                if (!waiting())
+                    throw new OperationCanceledException();
+
+                try
+                {
+                    var found = await DiscoveryRequest(server, "find", tag, null, last, consensus, projectKey);
+                    if (!string.IsNullOrEmpty(found))
+                        return found;
+                    failure = null;
+                }
+                catch (RelayRefusedException)
+                {
+                    throw;
+                }
+                catch (Exception e)
+                {
+                    failure = e;
+                }
+
+                // Every second at first, for a host started a moment later; then half as often.
+                float pause = waited < 10f ? 1f : 2f;
+                await UnityLatestUpdate.WaitSeconds(pause);
+                waited += pause;
+            }
+
+            if (!waiting())
+                throw new OperationCanceledException();
+
+            throw failure ?? new Exception(
+                $"Local Discovery found no room hosted from this machine in {LocalDiscoveryWaitSeconds:0} seconds. " +
+                "Start the host (StartHost or StartServer) in an editor or a build made on this machine, with the same " +
+                "linked project and Hosting Mode. To join a room hosted elsewhere, turn Local Discovery off on " +
+                "PurrTransport and set Room Name to the host's.");
+        }
+
+        /// <summary>Announce answers nothing; find answers the room's name, or null while there is none.</summary>
+        private static async Task<string> DiscoveryRequest(string server, string what, string tag, string roomName,
+            string last, bool consensus, string projectKey)
+        {
+#if UNITY_WEB
+            if (!server.EndsWith("/"))
+                server += "/";
+
+            using var request = UnityWebRequest.Get($"{server}discovery/{what}");
+            request.timeout = 10;
+            request.useHttpContinue = false;
+            request.SetRequestHeader("Cache-Control", "no-cache");
+            request.SetRequestHeader("tag", tag);
+            if (!string.IsNullOrEmpty(roomName))
+                request.SetRequestHeader("name", roomName);
+            if (!string.IsNullOrEmpty(last))
+                request.SetRequestHeader("last", last);
+            if (consensus)
+                request.SetRequestHeader("hosting", "consensus");
+            SetProjectKey(request, projectKey);
+            await request.SendWebRequest();
+
+            if (request.result == UnityWebRequest.Result.Success)
+                return roomName == null ? JsonUtility.FromJson<DiscoveredRoom>(request.downloadHandler.text).name : null;
+
+            if (request.responseCode == 404)
+            {
+                // The balancer says so when it simply has no room yet. Any other 404 is one without discovery.
+                var text = request.downloadHandler?.text;
+                if (roomName == null && text != null && text.Contains("\"no_room\""))
+                    return null;
+                throw new RelayRefusedException(NoLocalDiscoveryCode, NoLocalDiscovery, null);
+            }
+
+            throw BalancerFailure(roomName == null ? "Failed to find this machine's room" : "Failed to announce this machine's room",
+                FailureText(request));
+#else
+            throw new NotSupportedException("You need the `com.unity.modules.unitywebrequest` package to use this.");
+#endif
+        }
+
         internal static async Task<bool> RoomExistsAsync(string server, string roomName, string projectKey = null)
         {
             try

@@ -49,6 +49,11 @@ namespace PurrNet.Essentials.Codegen
             {
                 var constants = ReadConstants(compiledAssembly);
 
+                // A build looks for the rooms of the machine that made it (PurrTransport's Local Discovery).
+                var machine = PurrLocalMachine.Tag();
+                if (machine != null)
+                    constants[PurrLocalMachine.ConstantKey] = machine;
+
                 if (constants.Count == 0)
                     return null!;
 

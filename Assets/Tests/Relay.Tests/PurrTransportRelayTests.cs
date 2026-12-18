@@ -54,6 +54,63 @@ namespace PurrNet.Relay.Tests
         }
     }
 
+    public class LocalDiscoveryTests
+    {
+        PurrTransport _transport;
+
+        [SetUp]
+        public void SetUp()
+        {
+            _transport = new GameObject("LocalDiscoveryTest").AddComponent<PurrTransport>();
+        }
+
+        [TearDown]
+        public void TearDown()
+        {
+            Object.DestroyImmediate(_transport.gameObject);
+        }
+
+        [Test]
+        public void ANewTransportFindsItsRoomByItself()
+        {
+            Assert.IsTrue(_transport.localDiscovery);
+        }
+
+        [Test]
+        public void ARoomNameIsUsedAsItIs()
+        {
+            _transport.roomName = "friends";
+            Assert.IsFalse(_transport.localDiscovery);
+            Assert.AreEqual("friends", _transport.roomName);
+        }
+
+        [Test]
+        public void ClearingTheRoomNameChoosesNothing()
+        {
+            _transport.roomName = "";
+            Assert.IsTrue(_transport.localDiscovery);
+
+            _transport.localDiscovery = false;
+            _transport.roomName = null;
+            Assert.IsFalse(_transport.localDiscovery);
+        }
+
+        [Test]
+        public void ACopyKeepsTheChoice()
+        {
+            _transport.localDiscovery = false;
+            var copy = Object.Instantiate(_transport.gameObject);
+            try
+            {
+                Assert.IsFalse(copy.GetComponent<PurrTransport>().localDiscovery);
+            }
+            finally
+            {
+                Object.DestroyImmediate(copy);
+            }
+        }
+    }
+
     public class PurrTransportRelayTests
     {
         sealed class Endpoint
@@ -198,6 +255,38 @@ namespace PurrNet.Relay.Tests
             for (int i = 0; i < length; i++)
                 data[i] = (byte)(seed * 31 + i * 7);
             return data;
+        }
+
+        // The balancer these tests start is the old one, which has no Local Discovery.
+        [UnityTest]
+        public IEnumerator ABalancerWithoutLocalDiscoverySaysWhatToDo()
+        {
+            var find = typeof(PurrTransportUtils).GetMethod("FindRoom", BindingFlags.NonPublic | BindingFlags.Static);
+            Assert.NotNull(find);
+            var looking = (System.Threading.Tasks.Task<string>)find.Invoke(null,
+                new object[] { LocalRelay.balancerUrl, new string('a', 32), null, false, (Func<bool>)(() => true), null });
+            yield return Pump(() => looking.IsCompleted);
+
+            Assert.IsTrue(looking.IsFaulted, "a balancer without discovery must not be waited on");
+            var refusal = looking.Exception.GetBaseException() as RelayRefusedException;
+            Assert.NotNull(refusal, looking.Exception.GetBaseException().Message);
+            Assert.AreEqual("no_local_discovery", refusal.code);
+            StringAssert.Contains("Room Name", refusal.Message);
+        }
+
+        [UnityTest]
+        public IEnumerator WithoutLocalDiscoveryOnTheBalancerTheRoomNameIsUsed()
+        {
+            var host = Create(true);
+            var client = Create(false);
+            host.transport.localDiscovery = true;
+            client.transport.localDiscovery = true;
+
+            yield return StartHost(host);
+            yield return StartClient(host, client);
+
+            Assert.AreEqual(_room, host.transport.roomName);
+            Assert.AreEqual(_room, client.transport.roomName);
         }
 
         [UnityTest]

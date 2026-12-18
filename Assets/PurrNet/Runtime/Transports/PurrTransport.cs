@@ -79,13 +79,117 @@ namespace PurrNet.Transports
         [SerializeField, HideInInspector] private HostingMode _hostingMode;
         [NonSerialized] private bool _hasHostingMode;
 
+        // Leave the serialized default off, like the hosting mode's: a scene saved before
+        // Local Discovery keeps hosting and joining the Room Name it has.
+        [SerializeField, HideInInspector] private bool _localDiscovery;
+        // The room Local Discovery made up or found for this transport, still found for it while it exists.
+        [NonSerialized] private string _localRoom;
+        // The Room Name as it was before Local Discovery wrote over it, for a balancer that has no discovery.
+        [NonSerialized] private string _namedRoom;
+
         // Runtime AddComponent skips Reset. Commit the new-component default
         // when enabled or first serialized (including an inactive GameObject).
         private void InitializeHostingMode()
         {
             if (_hasHostingMode) return;
             _hostingMode = NewHostingMode;
+            _localDiscovery = true;
             _hasHostingMode = true;
+        }
+
+        /// <summary>
+        /// Hosts and clients started on this machine find each other with no room name: each host makes
+        /// up a new room, and a client joins the room this machine hosts now, waiting for it if it starts
+        /// first. A build looks for the rooms of the machine that built it. On for a new PurrTransport;
+        /// setting <see cref="roomName"/> turns it off, since a name you choose is used as it is.
+        /// With a direct local Consensus address there is no balancer to ask and Room Name is used, as it
+        /// is with a balancer from before Local Discovery.
+        /// </summary>
+        public bool localDiscovery
+        {
+            get => !_hasHostingMode || _localDiscovery;
+            set
+            {
+                InitializeHostingMode();
+                _localDiscovery = value;
+            }
+        }
+
+        private static string _localDiscoveryTag;
+
+        /// <summary>
+        /// What the balancer knows this machine's rooms by: the developer's own tag in the editor, the
+        /// tag of the machine that made it in a build, and the device's where a build carries none.
+        /// </summary>
+        private static string LocalDiscoveryTag()
+        {
+            if (_localDiscoveryTag != null) return _localDiscoveryTag;
+#if UNITY_EDITOR
+            string tag = PurrNet.Utils.PurrLocalMachine.Tag();
+#else
+            PurrNet.Utils.ApplicationConstants.TryGet(PurrNet.Utils.PurrLocalMachine.ConstantKey, out string tag);
+#endif
+            if (string.IsNullOrEmpty(tag))
+                tag = Hash128.Compute("PurrNet Local Discovery " + SystemInfo.deviceUniqueIdentifier).ToString();
+            return _localDiscoveryTag = tag;
+        }
+
+        private void KeepNamedRoom()
+        {
+            if (_roomName != _localRoom) _namedRoom = _roomName;
+        }
+
+        /// <summary>A host with Local Discovery never reuses a name: its room can't collide with one that lingers.</summary>
+        internal string NewLocalRoom()
+        {
+            KeepNamedRoom();
+            return _roomName = _localRoom = Guid.NewGuid().ToString("N");
+        }
+
+        /// <summary>
+        /// Tells the balancer which room this machine is about to host, and answers the room to host: the one
+        /// made up, or with a balancer from before Local Discovery the Room Name, as hosts used then.
+        /// </summary>
+        internal async Task<string> AnnounceLocalRoom(CancellationTokenSource cancellation)
+        {
+            var room = _roomName;
+            try
+            {
+                await PurrTransportUtils.AnnounceRoom(_masterServer, LocalDiscoveryTag(), room, cancellation, projectKey);
+            }
+            catch (RelayRefusedException e) when (e.code == PurrTransportUtils.NoLocalDiscoveryCode)
+            {
+                if (string.IsNullOrEmpty(_namedRoom) || cancellation.IsCancellationRequested || _roomName != room)
+                    return room;
+                _localRoom = null;
+                return _roomName = _namedRoom;
+            }
+            return room;
+        }
+
+        /// <summary>
+        /// Waits for the room this machine hosts now and makes it this transport's room. With a balancer
+        /// from before Local Discovery that is the Room Name, as clients used then.
+        /// </summary>
+        internal async Task<string> FindLocalRoom(Func<bool> waiting)
+        {
+            KeepNamedRoom();
+            string found;
+            try
+            {
+                found = await PurrTransportUtils.FindRoom(_masterServer, LocalDiscoveryTag(), _localRoom, consensus, waiting, projectKey);
+                if (waiting()) _roomName = _localRoom = found;
+            }
+            catch (RelayRefusedException e) when (e.code == PurrTransportUtils.NoLocalDiscoveryCode && !string.IsNullOrEmpty(_namedRoom))
+            {
+                found = _namedRoom;
+                if (waiting())
+                {
+                    _localRoom = null;
+                    _roomName = found;
+                }
+            }
+            return found;
         }
 
         internal const string DefaultBalancerUrl = "https://purrtransport.purrservers.com/";
@@ -224,10 +328,20 @@ namespace PurrNet.Transports
             set => _masterServer = value;
         }
 
+        /// <summary>
+        /// The room to host or join. Setting a name turns <see cref="localDiscovery"/> off, so the name is
+        /// used as it is on every machine. With Local Discovery on, this reads the room the last start
+        /// made up or found.
+        /// </summary>
         public string roomName
         {
             get => _roomName;
-            set => _roomName = value;
+            set
+            {
+                InitializeHostingMode();
+                _roomName = value;
+                if (!string.IsNullOrEmpty(value)) _localDiscovery = false;
+            }
         }
 
         /// <summary>
@@ -751,7 +865,9 @@ namespace PurrNet.Transports
         private void Reset()
         {
             _hostingMode = NewHostingMode;
+            _localDiscovery = true;
             _hasHostingMode = true;
+            // Shown, ready to share, when Local Discovery is turned off.
             _roomName = Guid.NewGuid().ToString().Replace("-", "");
         }
 
@@ -1470,6 +1586,11 @@ namespace PurrNet.Transports
 
                 listenerState = ConnectionState.Connecting;
 
+                // Made up before anything is waited for, so roomName already says it when Listen returns.
+                bool discovered = localDiscovery && !_hasPreparedHostMigration;
+                if (discovered)
+                    NewLocalRoom();
+
                 _server = PurrWebClient.Create(ushort.MaxValue, 5000, _tcpConfig);
 
                 _server.onConnect += OnHostConnected;
@@ -1500,6 +1621,13 @@ namespace PurrNet.Transports
                                 return;
                             _region = relayServer.region;
                             _host = relayServer.host;
+                        }
+
+                        if (discovered)
+                        {
+                            await AnnounceLocalRoom(token);
+                            if (token.IsCancellationRequested)
+                                return;
                         }
 
                         bool roomExists = _hostJoinKey == hostJoinKey &&
@@ -1707,6 +1835,14 @@ namespace PurrNet.Transports
                 _client.onData += OnClientData;
                 _client.onDisconnect += OnClientDisconnected;
                 _client.onError += OnError;
+
+                // A host's own client is in the room it just made; any other asks which room this machine hosts.
+                if (localDiscovery && listenerState != ConnectionState.Connected)
+                {
+                    await FindLocalRoom(() => !token.IsCancellationRequested);
+                    if (token.IsCancellationRequested)
+                        return;
+                }
 
                 var joinInfo = await PurrTransportUtils.Join(_masterServer, _roomName, token, projectKey);
                 if (token.IsCancellationRequested)

@@ -15,7 +15,7 @@ namespace PurrNet.Editor
         private static readonly string[] _editorAttributesExcludedProperties =
         {
             "_masterServer", "_roomName", "_region", "_host", "_timeoutInSeconds", "_useNat",
-            "_natResolveTimeout", "_webRtcStunServer", "_networkSimulation", "_hostingMode"
+            "_natResolveTimeout", "_webRtcStunServer", "_networkSimulation", "_hostingMode", "_localDiscovery"
         };
 
         protected override string[] editorAttributesExcludedProperties => _editorAttributesExcludedProperties;
@@ -30,6 +30,12 @@ namespace PurrNet.Editor
         private SerializedProperty _masterServer;
         private bool _showAdvanced;
         private SerializedProperty _hostingMode;
+        private static readonly GUIContent _localDiscoveryLabel = new("Local Discovery",
+            "Hosts and clients started on this machine find each other with no room name: each host makes up a new room " +
+            "and a client joins the one this machine hosts now. A build looks for the rooms of the machine that built it. " +
+            "Turn it off to set a Room Name for playing across machines.");
+        private static readonly GUIContent _currentRoomLabel = new("Room Name", "The room Local Discovery made up or found for this run.");
+        private SerializedProperty _localDiscovery;
         private SerializedProperty _roomName;
         private SerializedProperty _region;
         private SerializedProperty _host;
@@ -114,6 +120,7 @@ namespace PurrNet.Editor
             _masterServer = serializedObject.FindProperty("_masterServer");
             _showAdvanced = _masterServer.stringValue != PurrTransport.DefaultBalancerUrl;
             _hostingMode = serializedObject.FindProperty("_hostingMode");
+            _localDiscovery = serializedObject.FindProperty("_localDiscovery");
             _roomName = serializedObject.FindProperty("_roomName");
             _region = serializedObject.FindProperty("_region");
             _host = serializedObject.FindProperty("_host");
@@ -252,7 +259,20 @@ namespace PurrNet.Editor
             }
 #endif
 
-            EditorGUILayout.PropertyField(_roomName);
+            // A direct local Consensus address has no balancer to ask, so there the Room Name is used.
+            bool direct = _hostingMode.intValue != 0 &&
+                PurrTransport.ConsensusAddress(_masterServer.stringValue, out _, out bool asksBalancer) && !asksBalancer;
+            if (!direct)
+                EditorGUILayout.PropertyField(_localDiscovery, _localDiscoveryLabel);
+            if (direct || !_localDiscovery.boolValue)
+                EditorGUILayout.PropertyField(_roomName);
+            else if (Application.isPlaying && !string.IsNullOrEmpty(transport.roomName) &&
+                     (transport.listenerState != ConnectionState.Disconnected || transport.clientState != ConnectionState.Disconnected))
+            {
+                // Selectable, to hand to someone on another machine who sets it as their Room Name.
+                var line = EditorGUI.PrefixLabel(EditorGUILayout.GetControlRect(), _currentRoomLabel);
+                EditorGUI.SelectableLabel(line, transport.roomName);
+            }
             DrawMasterServer();
 
 #if PURRNET_CHEETAH || PURRNET_SIMULATION
