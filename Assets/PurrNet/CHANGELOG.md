@@ -1,3 +1,20 @@
+# [1.27.0-beta.14](https://github.com/PurrNet/PurrNet/compare/v1.27.0-beta.13...v1.27.0-beta.14) (2026-12-18)
+
+
+### Bug Fixes
+
+* a client moving to a new host rejoins its relay room, not one Local Discovery finds ([45f0f25](https://github.com/PurrNet/PurrNet/commit/45f0f25b8f36ebb1b863d5b47d1fb1deaa37ba51))
+* a client that moves to a promoted host takes its movement at once ([c32b805](https://github.com/PurrNet/PurrNet/commit/c32b805790a714f7682b5d440a1cf9f217609436))
+* a host migration roster settles once ([554712a](https://github.com/PurrNet/PurrNet/commit/554712a1f784fe416df9cab06fa077df16a71cbd))
+* a player still returning keeps its id when the new host is lost too ([e28062b](https://github.com/PurrNet/PurrNet/commit/e28062baabbd8bbf9fbea6b6aeb6acea1b970262))
+* a promoted host gives a new scene an id no loaded scene has ([f1eb6a7](https://github.com/PurrNet/PurrNet/commit/f1eb6a7de408a97b503cdbd0ea7c5baf931faa5c))
+* a promoted host keeps its player id when cookies live with the connection ([f9e6c76](https://github.com/PurrNet/PurrNet/commit/f9e6c764077029cf218cc3973c77421b01d9da69))
+* a promoted host sends a new object before a message about it ([90d967b](https://github.com/PurrNet/PurrNet/commit/90d967b5c229cd917f7b9701960b59676c2ce538))
+* a UDP client gets no message after it leaves ([fa03efd](https://github.com/PurrNet/PurrNet/commit/fa03efdb397581edc4376709cf9b90177a0b117a))
+* players keep one avatar through a host migration ([81df210](https://github.com/PurrNet/PurrNet/commit/81df210f30118777ea5247b533e067e8f1accf33))
+* the transport cannot be replaced while a host migration keeps client state ([85e9cba](https://github.com/PurrNet/PurrNet/commit/85e9cba63ab19f11117036aa52ff1a595cf03286))
+* WebTransport reports a lost connection once its state says Disconnected ([df92543](https://github.com/PurrNet/PurrNet/commit/df9254379d97a375a2f2d2b99512141d92eb0e8d))
+
 # [1.27.0-beta.13](https://github.com/PurrNet/PurrNet/compare/v1.27.0-beta.12...v1.27.0-beta.13) (2026-12-18)
 
 
