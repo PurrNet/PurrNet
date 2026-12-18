@@ -370,6 +370,14 @@ namespace PurrNet
                             PurrLogger.FormatMessage("Cannot change transport while it is being used."));
                     }
 
+                    // The client modules a migration keeps send through this transport, and would keep using it.
+                    if (_preserveClientStateForHostMigration || isPromotingToServer || isTranferingToNewServer)
+                    {
+                        throw new InvalidOperationException(PurrLogger.FormatMessage(
+                            "Cannot change transport during a host migration: the kept client state still uses this " +
+                            "one. Point this transport at the new host (address, port or room) instead."));
+                    }
+
                     TeardownTransportLayer();
                 }
 
