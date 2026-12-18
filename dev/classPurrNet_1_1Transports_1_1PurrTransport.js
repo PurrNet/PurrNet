@@ -27,6 +27,7 @@ var classPurrNet_1_1Transports_1_1PurrTransport =
     [ "hostRelayRoundTripTime", "classPurrNet_1_1Transports_1_1PurrTransport.html#a83744f36d9067b63a463048692a16994", null ],
     [ "hostUsesWebRtc", "classPurrNet_1_1Transports_1_1PurrTransport.html#a0e02385dd506d2bd419bb8c1d065f4b8", null ],
     [ "isPipeMode", "classPurrNet_1_1Transports_1_1PurrTransport.html#a32a2176f19116026af7b26ae5ac960e6", null ],
+    [ "localDiscovery", "classPurrNet_1_1Transports_1_1PurrTransport.html#a3766587a19e03995d19d0f03c246a490", null ],
     [ "masterServer", "classPurrNet_1_1Transports_1_1PurrTransport.html#ab670c85af645d6e191f438960342aaa2", null ],
     [ "measuresRoundTripTime", "classPurrNet_1_1Transports_1_1PurrTransport.html#a2ea946d54c8b9d389029e5f61b9c1cd0", null ],
     [ "migrationGeneration", "classPurrNet_1_1Transports_1_1PurrTransport.html#a3c2a3240f6e662adc6c57631395073a8", null ],
@@ -37,6 +38,7 @@ var classPurrNet_1_1Transports_1_1PurrTransport =
     [ "relayRoomName", "classPurrNet_1_1Transports_1_1PurrTransport.html#a1a7772562ad4b14341358371ba873671", null ],
     [ "relaySupportsHandoffAuthorization", "classPurrNet_1_1Transports_1_1PurrTransport.html#a44cd611ce8ab37015990f61e8360f7d8", null ],
     [ "relayUsage", "classPurrNet_1_1Transports_1_1PurrTransport.html#ab2ec985de00ee34b3e33e8e2f2921174", null ],
+    [ "roomName", "classPurrNet_1_1Transports_1_1PurrTransport.html#a26e7209d2dea3c2fc5d4c466d0d52af7", null ],
     [ "useNat", "classPurrNet_1_1Transports_1_1PurrTransport.html#a14892dc32e17023db8badbb49b5fda3f", null ],
     [ "useWebRtcP2P", "classPurrNet_1_1Transports_1_1PurrTransport.html#a9fd61698e2d5ff7268b2b544464282d1", null ],
     [ "onPipeDataReceived", "classPurrNet_1_1Transports_1_1PurrTransport.html#adb6bca90a8777ce2400c79305c628e22", null ]

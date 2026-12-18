@@ -57,9 +57,9 @@ var NAVTREEINDEX =
 "classPurrNet_1_1NetworkTransformSyncStrategy.html#a5b06392360e0929a24f8ebf0c38b48df",
 "classPurrNet_1_1StateMachine_1_1StateNode.html#aaa3e4ad06e596f8c7cf61a5492cbb151",
 "classPurrNet_1_1Transports_1_1PurrTransport.html",
-"interfacePurrNet_1_1INetworkTransform.html#a7df722412bb5c2728c4a1da166a3a67b",
-"structPurrNet_1_1Modules_1_1PlayerSnapshotEvent.html",
-"structPurrNet_1_1RigidbodyStateData.html#afc3c8db195065af4d0b22f193b2016a7"
+"interfacePurrNet_1_1INetworkTransform.html#a39cd6bbcf091951284317363b09ec235",
+"structPurrNet_1_1Modules_1_1PlayerKickedPacket.html",
+"structPurrNet_1_1RigidbodyStateData.html#aaff529f7bfcf643f82af85880773312a"
 ];
 
 var SYNCONMSG = 'click to disable panel synchronisation';
