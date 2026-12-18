@@ -150,6 +150,8 @@ namespace PurrNet
         private readonly List<PlayerID> _hostMigrationPendingPlayers = new List<PlayerID>();
         private double _hostMigrationRosterDeadline;
         private int _hostMigrationRosterVersion;
+        // Each roster settles once: a departure confirmed from inside a roster event would settle it again.
+        private bool _hostMigrationRosterSettled;
 
         /// <summary>
         /// On a promoted host: how long players from the old session have to reconnect before they count as
@@ -216,6 +218,7 @@ namespace PurrNet
         {
             _hostMigrationPendingPlayers.Clear();
             _hostMigrationRosterVersion++;
+            _hostMigrationRosterSettled = false;
 
             bool localRejoins = _networkRules && _networkRules.ShouldMigrateAsHost();
             var known = players;
@@ -297,6 +300,10 @@ namespace PurrNet
 
         private void RaiseRosterSettled()
         {
+            if (_hostMigrationRosterSettled)
+                return;
+
+            _hostMigrationRosterSettled = true;
             _hostMigrationRosterVersion++;
             try
             {
