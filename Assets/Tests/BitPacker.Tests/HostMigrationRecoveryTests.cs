@@ -529,6 +529,48 @@ public class HostMigrationRecoveryTests
     }
 
     [UnityTest]
+    public IEnumerator UdpDisconnectInsideAMessage_DeliversNothingAfterIt()
+    {
+        var server = CreateRawTransport();
+        var client = CreateRawTransport();
+        server.Listen(FirstPort);
+        client.Connect("127.0.0.1", FirstPort);
+        yield return WaitUntil(() =>
+        {
+            Pump(server);
+            Pump(client);
+            return client.clientState == ConnectionState.Connected && server.connections.Count == 1;
+        });
+        Assert.That(client.clientState, Is.EqualTo(ConnectionState.Connected));
+
+        var received = 0;
+        var receivedAfterLeaving = 0;
+        client.onDataReceived += (_, _, _) =>
+        {
+            received++;
+            if (client.clientState == ConnectionState.Disconnected)
+            {
+                receivedAfterLeaving++;
+                return;
+            }
+
+            client.Disconnect();
+        };
+
+        // Two messages that the client reads in the same poll.
+        var target = server.connections[0];
+        server.SendToClient(target, new ByteData(new byte[] { 1 }, 0, 1));
+        server.SendToClient(target, new ByteData(new byte[] { 2 }, 0, 1));
+        server.FlushConnection(target, true);
+        yield return WaitUntil(() => { Pump(server); return false; }, 0.2f);
+        yield return WaitUntil(() => { Pump(server); Pump(client); return received > 0; }, 1f);
+        yield return WaitUntil(() => { Pump(server); Pump(client); return false; }, 0.2f);
+
+        Assert.That(received, Is.GreaterThan(0), "the client got no message");
+        Assert.That(receivedAfterLeaving, Is.Zero, "a message arrived after the client left");
+    }
+
+    [UnityTest]
     public IEnumerator RefusedLogin_EndsTheTransfer()
     {
         yield return JoinWithSpawnedObject();
