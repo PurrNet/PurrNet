@@ -20,6 +20,7 @@
     <a href="https://purrnet.dev/pricing">Support us</a> ·
     <a href="https://purrnet.dev/use-cases">Use cases</a> ·
     <a href="https://purrnet.dev/docs/readme/releases-and-stability">Releases</a> ·
+    <a href="https://github.com/PurrNet/PurrNet/issues">Report a bug</a> ·
     <a href="https://purrnet.dev/studios">For studios</a>
 </p>
 
