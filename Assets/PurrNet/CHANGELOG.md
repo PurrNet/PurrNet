@@ -1,3 +1,10 @@
+## [1.27.1-beta.2](https://github.com/PurrNet/PurrNet/compare/v1.27.1-beta.1...v1.27.1-beta.2) (2026-12-19)
+
+
+### Bug Fixes
+
+* PurrTransport host client loops back in-process instead of through the relay ([fee5c1d](https://github.com/PurrNet/PurrNet/commit/fee5c1d20ef0dfa2ae785ec31cd62fdd507b5cbe))
+
 ## [1.27.1-beta.1](https://github.com/PurrNet/PurrNet/compare/v1.27.0...v1.27.1-beta.1) (2026-12-18)
 
 
