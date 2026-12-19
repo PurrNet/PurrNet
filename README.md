@@ -334,7 +334,7 @@ Studio plans start at **$500/mo** and cover:
 
 Scope and price are set per team, so talk to us before assuming it does or doesn't fit.
 
-Already trusted by studios shipping real games: Scythe Studios, Resolute Games and others.
+Used by studios such as Scythe Studios and Resolute Games, with released games listed in the [gallery](https://purrnet.dev/gallery).
 
 [**Talk to us about a studio plan →**](https://purrnet.dev/studios)
 
