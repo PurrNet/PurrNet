@@ -1569,12 +1569,31 @@ namespace PurrNet.Transports
                 return;
             }
 
+            RaiseHostConnectionsLost();
             StopListening();
         }
 
         private void OnHostDisconnected()
         {
+            RaiseHostConnectionsLost();
             StopListening();
+        }
+
+        /// <summary>
+        /// The host's own link to the relay dropped (a timeout, e.g. a long main-thread stall), so every connection
+        /// that came through it is gone too. <see cref="StopListening"/> clears <c>_connections</c> without raising
+        /// <see cref="onDisconnected"/>, which leaves the NetworkManager (and a CompositeTransport parent) holding
+        /// those players for good. Report each one as disconnected first.
+        /// </summary>
+        private void RaiseHostConnectionsLost()
+        {
+            if (_connections.Count == 0)
+                return;
+
+            var lost = new List<Connection>(_connections);
+            _connections.Clear();
+            for (int i = 0; i < lost.Count; i++)
+                onDisconnected?.Invoke(lost[i], DisconnectReason.Timeout, true);
         }
 
         private void OnClientDisconnected()
