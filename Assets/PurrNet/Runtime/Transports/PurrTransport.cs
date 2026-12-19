@@ -36,7 +36,12 @@ namespace PurrNet.Transports
             SEND_ONE = 1,
             KICK_PLAYER = 2,
             WEBRTC_SIGNAL = 3,
-            RECORD_ONE = 4
+            RECORD_ONE = 4,
+            /// <summary>
+            /// What the host's own client sends its server, for the relay to keep and nobody to receive:
+            /// [source int32][delivery][payload]. Sent only to a relay whose SERVER_HOST_VIEW says it takes it.
+            /// </summary>
+            RECORD_FROM = 5
         }
 
         [Serializable, UsedImplicitly]
@@ -729,6 +734,8 @@ namespace PurrNet.Transports
 
         public int GetRoundTripTime(Connection conn, bool asServer)
         {
+            if (asServer ? IsLoopbackConnection(conn.connectionId) && _loopbackUploads : _loopbackClientLive && _loopbackUploads)
+                return 0;
             if (asServer ? HostUsesDirectWebRtc(conn.connectionId) : clientUsesDirectWebRtc)
                 return -1;
             if (asServer)
@@ -1248,6 +1255,12 @@ namespace PurrNet.Transports
                     int clientId = ReadInt32LittleEndian(data.Array, data.Offset + 1);
                     var conn = new Connection(clientId);
 
+                    if (IsLoopbackConnection(clientId))
+                    {
+                        _loopbackConnId = -1;
+                        ClearLoopbackQueue(_loopbackToServer);
+                    }
+
                     if (hostUsesWebRtc || HostUsesDirectWebRtc(clientId))
                         _webRtcHostInbox.MarkDisconnected(clientId);
                     RemoveHostWebRtcPeer(clientId);
@@ -1272,6 +1285,14 @@ namespace PurrNet.Transports
                     if (HostUsesDirectWebRtc(connId) || (_rejectedWebRtcPeers.Count > 0 && _rejectedWebRtcPeers.Contains(connId)))
                         return;
                     var payload = new ArraySegment<byte>(data.Array, data.Offset + 5, data.Count - 5);
+
+                    // This process's own client says which connection it is: from now on it is not sent through the relay.
+                    if (_loopbackConnId < 0 && _ownHostClient && IsLoopbackPacket(payload, _loopbackHelloMagic))
+                    {
+                        AcceptLoopbackClient(connId);
+                        return;
+                    }
+
                     if (hostUsesWebRtc && !HasConnection(connId))
                     {
                         // Data channels can overtake join notifications; buffer reliable data until onConnected.
@@ -1295,6 +1316,8 @@ namespace PurrNet.Transports
                     break;
                 case SERVER_PACKET_TYPE.SERVER_HOST_VIEW:
                     _relayKeepsHostView = data.Count > 1 && data.Array[data.Offset + 1] != 0;
+                    // A second byte, from a relay that knows RECORD_FROM: it keeps the host's client's uploads too.
+                    _relayKeepsHostUploads = _relayKeepsHostView && data.Count > 2 && data.Array[data.Offset + 2] != 0;
                     break;
                 case SERVER_PACKET_TYPE.SERVER_NAT_INTRODUCE:
                 {
@@ -1419,6 +1442,12 @@ namespace PurrNet.Transports
             {
                 if (clientUsesDirectWebRtc)
                     return;
+                if (_loopbackToken != null && !_loopbackClientLive && IsLoopbackPacket(data, _loopbackSwitchMagic))
+                {
+                    // The server's last packet through the relay: what it queued since may be read now.
+                    _loopbackClientLive = true;
+                    return;
+                }
                 var bdata = new ByteData(data.Array, data.Offset, data.Count);
                 RaiseDataReceived(new Connection(0), bdata, false);
                 return;
@@ -1436,6 +1465,9 @@ namespace PurrNet.Transports
                     }
                     else
                     {
+                        // Before anything else this client sends: the server must know it before its first message.
+                        if (_ownHostClient)
+                            BeginLoopbackHandshake();
                         clientState = ConnectionState.Connected;
                         onConnected?.Invoke(new Connection(0), false);
                         if (clientUsesDirectWebRtc)
@@ -1517,7 +1549,7 @@ namespace PurrNet.Transports
             {
                 roomName = relayRoomName,
                 clientSecret = _clientJoinInfo.secret,
-                webRtcP2P = webRtcP2PAvailable && clientUsesWebRtc,
+                webRtcP2P = webRtcP2PAvailable && clientUsesWebRtc && !_ownHostClient,
                 build = SignInValue(relaySignInBuild),
                 tag = SignInValue(relaySignInTag)
             };
@@ -1535,7 +1567,7 @@ namespace PurrNet.Transports
                 roomName = relayRoomName,
                 clientSecret = _clientJoinInfo.secret,
                 nat = clientNatEnabled,
-                webRtcP2P = webRtcP2PAvailable,
+                webRtcP2P = webRtcP2PAvailable && !_ownHostClient,
                 build = SignInValue(relaySignInBuild),
                 tag = SignInValue(relaySignInTag)
             };
@@ -1775,6 +1807,7 @@ namespace PurrNet.Transports
             _server = null;
             _relayServerPeer = null;
             _relayKeepsHostView = false;
+            ResetLoopbackServer();
             _p2pPeersByConnId.Clear();
             _connIdByP2pPeer.Clear();
             _serverPunches.Clear();
@@ -1817,6 +1850,7 @@ namespace PurrNet.Transports
             _clientConnPending = false;
             _clientP2pSession = false;
             _p2pHostEstablished = false;
+            ResetLoopbackClient();
 
             if (clientState is ConnectionState.Connecting or ConnectionState.Connected)
                 clientState = ConnectionState.Disconnecting;
@@ -1849,6 +1883,9 @@ namespace PurrNet.Transports
                 if (token.IsCancellationRequested)
                     return;
 
+                // The client of the room this transport hosts: it signs in to the relay, but its traffic stays here.
+                _ownHostClient = listenerState == ConnectionState.Connected && !isPinging;
+
                 // A host's own client is in the room it just made; any other asks which room this machine hosts.
                 bool rejoinRoom = keepRoomForTransfer && !string.IsNullOrEmpty(_roomName);
                 if (localDiscovery && listenerState != ConnectionState.Connected && !rejoinRoom)
@@ -1870,7 +1907,8 @@ namespace PurrNet.Transports
                 if (Application.platform != RuntimePlatform.WebGLPlayer)
                 {
                     _isUsingUDP = true;
-                    _udpClient.NatPunchEnabled = attemptDirectConnection;
+                    // A direct link to its own process gains nothing over the loopback.
+                    _udpClient.NatPunchEnabled = attemptDirectConnection && !_ownHostClient;
                     _udpClient.StartInManualMode(0);
 
                     var addresses = await Dns.GetHostAddressesAsync(_clientJoinInfo.host);
@@ -1978,6 +2016,14 @@ namespace PurrNet.Transports
             if (!target.isValid)
                 return;
 
+            if (IsLoopbackConnection(target.connectionId))
+            {
+                EnqueueLoopback(_loopbackToClient, odata, method);
+                SendForRelayToKeep(target, odata, method);
+                RaiseDataSent(target, odata, true);
+                return;
+            }
+
             if (HostUsesDirectWebRtc(target.connectionId))
             {
                 var session = _webRtcPeers[target.connectionId];
@@ -1999,6 +2045,12 @@ namespace PurrNet.Transports
                 return;
             }
 
+            SendToClientThroughRelay(target, odata, method);
+            RaiseDataSent(target, odata, true);
+        }
+
+        private void SendToClientThroughRelay(Connection target, ByteData odata, Channel method)
+        {
             var deliveryMethod = UDPTransport.ToDeliveryMethod(method);
             Span<byte> prefix = stackalloc byte[6];
             prefix[0] = (byte)HOST_PACKET_TYPE.SEND_ONE;
@@ -2018,7 +2070,6 @@ namespace PurrNet.Transports
             {
                 _server?.Send(FrameScratch(prefix.Slice(0, 5), odata), (byte)deliveryMethod);
             }
-            RaiseDataSent(target, odata, true);
         }
 
         private bool _relayKeepsHostView;
@@ -2050,6 +2101,13 @@ namespace PurrNet.Transports
             if (clientState != ConnectionState.Connected)
                 return;
 
+            if (sendsUploadsThroughLoopback)
+            {
+                EnqueueLoopback(_loopbackToServer, data, method);
+                RaiseDataSent(default, data, false);
+                return;
+            }
+
             if (clientUsesDirectWebRtc)
             {
                 var session = _webRtcHost;
@@ -2063,18 +2121,23 @@ namespace PurrNet.Transports
                 return;
             }
 
+            if ((_isUsingUDP || clientUsesWebRtc) && clientNatEnabled && _clientP2pSession)
+            {
+                if (_p2pHostPeer != null)
+                    _p2pHostPeer.Send(data.data, data.offset, data.length, UDPTransport.ToDeliveryMethod(method));
+                RaiseDataSent(default, data, false);
+                return;
+            }
+
+            SendToServerThroughRelay(data, method);
+            RaiseDataSent(default, data, false);
+        }
+
+        private void SendToServerThroughRelay(ByteData data, Channel method)
+        {
             if (_isUsingUDP || clientUsesWebRtc)
             {
                 var deliveryMethod = UDPTransport.ToDeliveryMethod(method);
-
-                if (clientNatEnabled && _clientP2pSession)
-                {
-                    if (_p2pHostPeer != null)
-                        _p2pHostPeer.Send(data.data, data.offset, data.length, deliveryMethod);
-                    RaiseDataSent(default, data, false);
-                    return;
-                }
-
                 Span<byte> prefix = stackalloc byte[1];
                 prefix[0] = (byte)deliveryMethod;
                 if (_isUsingUDP)
@@ -2086,8 +2149,6 @@ namespace PurrNet.Transports
             {
                 _client?.Send(new ArraySegment<byte>(data.data, data.offset, data.length));
             }
-
-            RaiseDataSent(default, data, false);
         }
 
         /// <summary>
@@ -2467,6 +2528,7 @@ namespace PurrNet.Transports
                 _client?.ProcessMessageQueue();
             }
             PollWebRtcPeers();
+            PumpLoopback();
         }
 
         public void UnityUpdate(float delta)

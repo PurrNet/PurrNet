@@ -612,5 +612,333 @@ namespace PurrNet.Relay.Tests
             CollectionAssert.AreEqual(data, host.received[0].data);
             Assert.AreEqual(host.connected[1], host.received[0].conn);
         }
+
+        // ---- The host's own client ------------------------------------------------
+
+        /// <summary>A transport that hosts a room and is its own client too, with what its client side received.</summary>
+        (Endpoint host, List<byte[]> clientReceived) CreateOwnHost()
+        {
+            var host = Create(true);
+            var clientReceived = new List<byte[]>();
+            host.transport.onDataReceived += (_, data, server) =>
+            {
+                if (!server)
+                    clientReceived.Add(data.span.ToArray());
+            };
+            return (host, clientReceived);
+        }
+
+        [UnityTest]
+        public IEnumerator TheHostsOwnClientTalksToItInsideTheProcess()
+        {
+            var (host, clientReceived) = CreateOwnHost();
+
+            yield return StartHost(host);
+            yield return StartClient(host, host);
+            Assert.IsTrue(host.transport.usesHostLoopback, "the host's own client went through the relay");
+            var conn = host.connected[0];
+
+            // Wait for the server's switch: from then on a round trip is one pass, not a trip to the relay.
+            yield return Pump(() => host.transport.GetRoundTripTime(default, false) == 0);
+            Assert.AreEqual(0, host.transport.GetRoundTripTime(default, false));
+            Assert.AreEqual(0, host.transport.GetRoundTripTime(conn, true));
+
+            for (int c = 0; c < Channels.Length; c++)
+            {
+                var toHost = Payload(64, c);
+                var toClient = Payload(64, c + 100);
+                int hostBefore = host.received.Count;
+                int clientBefore = clientReceived.Count;
+
+                host.transport.SendToServer(new ByteData(toHost, 0, toHost.Length), Channels[c]);
+                host.transport.SendToClient(conn, new ByteData(toClient, 0, toClient.Length), Channels[c]);
+                host.transport.ReceiveMessages(0f);
+
+                Assert.AreEqual(hostBefore + 1, host.received.Count, $"{Channels[c]} to the host took more than one pass");
+                Assert.AreEqual(clientBefore + 1, clientReceived.Count, $"{Channels[c]} to the client took more than one pass");
+                CollectionAssert.AreEqual(toHost, host.received[hostBefore].data);
+                Assert.AreEqual(conn, host.received[hostBefore].conn);
+                CollectionAssert.AreEqual(toClient, clientReceived[clientBefore]);
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator NothingTheHostSentItsOwnClientIsOvertakenWhenTheLoopbackStarts()
+        {
+            var (host, clientReceived) = CreateOwnHost();
+            yield return StartHost(host);
+
+            // The host writes to its client from the moment it sees it, before and after the handshake ends,
+            // and the client to its host from the moment it is connected.
+            int next = 0, nextUp = 0;
+            host.transport.Connect(null, 0);
+            float until = Time.realtimeSinceStartup + 15f;
+            float stopAt = float.MaxValue;
+            while (Time.realtimeSinceStartup < until && Time.realtimeSinceStartup < stopAt)
+            {
+                if (host.connected.Count > 0)
+                {
+                    var data = BitConverter.GetBytes(next++);
+                    host.transport.SendToClient(host.connected[0], new ByteData(data, 0, data.Length));
+                    if (stopAt == float.MaxValue && host.transport.GetRoundTripTime(default, false) == 0)
+                        stopAt = Time.realtimeSinceStartup + 0.5f;
+                }
+
+                if (host.transport.clientState == ConnectionState.Connected)
+                {
+                    var up = BitConverter.GetBytes(nextUp++);
+                    host.transport.SendToServer(new ByteData(up, 0, up.Length));
+                }
+
+                host.transport.ReceiveMessages(Time.unscaledDeltaTime);
+                host.transport.SendMessages(Time.unscaledDeltaTime);
+                yield return null;
+            }
+
+            Assert.AreNotEqual(float.MaxValue, stopAt, "the loopback never started");
+            yield return Pump(() => clientReceived.Count >= next && host.received.Count >= nextUp);
+
+            Assert.AreEqual(next, clientReceived.Count, "the client lost what its host sent it");
+            for (int i = 0; i < next; i++)
+                Assert.AreEqual(i, BitConverter.ToInt32(clientReceived[i], 0), "order to the client");
+            Assert.AreEqual(nextUp, host.received.Count, "the host lost what its client sent it");
+            for (int i = 0; i < nextUp; i++)
+                Assert.AreEqual(i, BitConverter.ToInt32(host.received[i].data, 0), "order to the host");
+        }
+
+        [UnityTest]
+        public IEnumerator AnotherClientStillGoesThroughTheRelayBesideTheHostsOwn()
+        {
+            var (host, ownReceived) = CreateOwnHost();
+            var other = Create(false);
+
+            yield return StartHost(host);
+            yield return StartClient(host, host);
+            yield return StartClient(host, other);
+            Assert.IsFalse(other.transport.usesHostLoopback);
+
+            var own = host.connected[0];
+            var remote = host.connected[1];
+            var toOwn = Payload(32, 1);
+            var toRemote = Payload(32, 2);
+            var fromRemote = Payload(32, 3);
+            host.transport.SendToClient(own, new ByteData(toOwn, 0, toOwn.Length));
+            host.transport.SendToClient(remote, new ByteData(toRemote, 0, toRemote.Length));
+            other.transport.SendToServer(new ByteData(fromRemote, 0, fromRemote.Length));
+
+            yield return Pump(() => ownReceived.Count > 0 && other.received.Count > 0 && host.received.Count > 0);
+
+            Assert.AreEqual(1, ownReceived.Count);
+            CollectionAssert.AreEqual(toOwn, ownReceived[0]);
+            Assert.AreEqual(1, other.received.Count);
+            CollectionAssert.AreEqual(toRemote, other.received[0].data);
+            Assert.AreEqual(1, host.received.Count);
+            CollectionAssert.AreEqual(fromRemote, host.received[0].data);
+            Assert.AreEqual(remote, host.received[0].conn);
+        }
+
+        [UnityTest]
+        public IEnumerator TheHostsOwnClientCanLeaveAndComeBack()
+        {
+            var (host, clientReceived) = CreateOwnHost();
+
+            yield return StartHost(host);
+            yield return StartClient(host, host);
+            yield return Pump(() => host.transport.GetRoundTripTime(default, false) == 0);
+
+            host.transport.Disconnect();
+            Assert.IsFalse(host.transport.usesHostLoopback);
+            yield return Pump(() => host.disconnected.Count > 0);
+            Assert.AreEqual(host.connected[0], host.disconnected[0]);
+
+            host.clientConnected = false;
+            yield return StartClient(host, host);
+            Assert.IsTrue(host.transport.usesHostLoopback);
+            yield return Pump(() => host.transport.GetRoundTripTime(default, false) == 0);
+
+            var data = Payload(16, 5);
+            host.transport.SendToClient(host.connected[1], new ByteData(data, 0, data.Length));
+            host.transport.SendToServer(new ByteData(data, 0, data.Length));
+            host.transport.ReceiveMessages(0f);
+
+            Assert.AreEqual(1, clientReceived.Count, "the old connection's traffic reached the new client, or nothing did");
+            Assert.AreEqual(1, host.received.Count);
+            Assert.AreEqual(host.connected[1], host.received[0].conn);
+        }
+
+        /// <summary>
+        /// Against the website's relay started with CAPTURE_ALL=true and CAPTURE_DIR set (the old PurrLay keeps
+        /// nothing): a host playing alone is recorded both ways although neither way goes through the relay.
+        /// </summary>
+        [UnityTest]
+        public IEnumerator AHostPlayingAloneIsStillRecordedBothWays()
+        {
+            string captureDir = Environment.GetEnvironmentVariable("CAPTURE_DIR");
+            if (string.IsNullOrEmpty(captureDir) || Environment.GetEnvironmentVariable("CAPTURE_ALL") != "true")
+                Assert.Ignore("Needs a relay that captures: set CAPTURE_DIR and CAPTURE_ALL=true for the relay these tests start.");
+
+            string previousBuild = PurrTransport.relaySignInBuild;
+            string previousTag = PurrTransport.relaySignInTag;
+            PurrTransport.relaySignInBuild = "relay-test-build";
+            PurrTransport.relaySignInTag = "relay-test-" + Guid.NewGuid().ToString("N");
+
+            try
+            {
+                var (host, clientReceived) = CreateOwnHost();
+                yield return StartHost(host);
+
+                var keepsView = typeof(PurrTransport).GetProperty("relayKeepsHostView", BindingFlags.Instance | BindingFlags.NonPublic);
+                Assert.NotNull(keepsView);
+                yield return Pump(() => (bool)keepsView.GetValue(host.transport));
+                Assert.IsTrue((bool)keepsView.GetValue(host.transport), "the relay did not ask the host for its view");
+
+                // A relay from before RECORD_FROM keeps the view but not the uploads: those then go through it as before.
+                var keepsUploads = typeof(PurrTransport).GetField("_relayKeepsHostUploads", BindingFlags.Instance | BindingFlags.NonPublic);
+                Assert.NotNull(keepsUploads);
+                bool uploadsKept = (bool)keepsUploads.GetValue(host.transport);
+
+                yield return StartClient(host, host);
+                yield return PumpFor(1f); // past the handshake
+                if (uploadsKept)
+                    Assert.AreEqual(0, host.transport.GetRoundTripTime(default, false), "the host's own client did not use the loopback both ways");
+
+                var conn = host.connected[0];
+                var down = Guid.NewGuid().ToByteArray();
+                var up = Guid.NewGuid().ToByteArray();
+                host.transport.SendToClient(conn, new ByteData(down, 0, down.Length), Channel.ReliableOrdered);
+                host.transport.SendToServer(new ByteData(up, 0, up.Length), Channel.Unreliable);
+                yield return Pump(() => clientReceived.Count > 0 && host.received.Count > 0);
+                yield return PumpFor(0.5f);
+
+                // The host leaving ends the capture's segment.
+                host.transport.StopListening();
+                host.transport.Disconnect();
+
+                List<CapturedFrame> downFrames = null, upFrames = null;
+                float deadline = Time.realtimeSinceStartup + 20f;
+                while (Time.realtimeSinceStartup < deadline)
+                {
+                    var frames = ReadCapturedFrames(captureDir);
+                    downFrames = frames.FindAll(f => Same(f.payload, down));
+                    upFrames = frames.FindAll(f => Same(f.payload, up));
+                    if (downFrames.Count > 0 && upFrames.Count > 0)
+                        break;
+                    yield return new WaitForSecondsRealtime(0.5f);
+                }
+
+                Assert.AreEqual(1, downFrames.Count, "what the host sent its own client was not recorded once");
+                Assert.IsTrue(downFrames[0].hostToClient && downFrames[0].notForwarded, "host to client, kept and not forwarded");
+                Assert.AreEqual(1, upFrames.Count, "what the host's own client sent was not recorded once");
+                Assert.IsFalse(upFrames[0].hostToClient, "client to host");
+                Assert.AreEqual(uploadsKept, upFrames[0].notForwarded,
+                    uploadsKept ? "the upload went through the relay although it keeps uploads" : "an old relay was sent RECORD_FROM");
+                Assert.AreEqual(downFrames[0].conn, upFrames[0].conn, "both ways belong to the host's own client");
+            }
+            finally
+            {
+                PurrTransport.relaySignInBuild = previousBuild;
+                PurrTransport.relaySignInTag = previousTag;
+            }
+        }
+
+        struct CapturedFrame
+        {
+            public int conn;
+            public bool hostToClient;
+            public bool notForwarded;
+            public byte[] payload;
+        }
+
+        static bool Same(byte[] a, byte[] b)
+        {
+            if (a.Length != b.Length)
+                return false;
+            for (int i = 0; i < a.Length; i++)
+            {
+                if (a[i] != b[i])
+                    return false;
+            }
+            return true;
+        }
+
+        /// <summary>Every frame of every `.purrcap` segment under a folder (format: PurrLay/CaptureFormat.cs).</summary>
+        static List<CapturedFrame> ReadCapturedFrames(string folder)
+        {
+            var frames = new List<CapturedFrame>();
+            if (!System.IO.Directory.Exists(folder))
+                return frames;
+
+            foreach (var path in System.IO.Directory.GetFiles(folder, "*.purrcap", System.IO.SearchOption.AllDirectories))
+            {
+                byte[] file;
+                try
+                {
+                    file = System.IO.File.ReadAllBytes(path);
+                }
+                catch (System.IO.IOException)
+                {
+                    continue;
+                }
+
+                int at = 10; // "PURRCAP\0" and the version
+                while (at < file.Length)
+                {
+                    byte kind = file[at++];
+                    int length = (int)Varint(file, ref at);
+                    var record = new byte[length];
+                    Buffer.BlockCopy(file, at, record, 0, length);
+                    at += length;
+
+                    if ((kind & 0x7F) != 4) // Frames
+                        continue;
+
+                    if ((kind & 0x80) != 0)
+                    {
+                        using var input = new System.IO.MemoryStream(record);
+                        using var deflate = new System.IO.Compression.DeflateStream(input, System.IO.Compression.CompressionMode.Decompress);
+                        using var output = new System.IO.MemoryStream();
+                        deflate.CopyTo(output);
+                        record = output.ToArray();
+                    }
+
+                    int r = 0;
+                    Varint(record, ref r); // base micros
+                    long count = (long)Varint(record, ref r);
+                    for (long i = 0; i < count; i++)
+                    {
+                        Varint(record, ref r); // delta micros
+                        int conn = (int)Varint(record, ref r);
+                        byte flags = record[r++];
+                        int size = (int)Varint(record, ref r);
+                        var payload = new byte[size];
+                        Buffer.BlockCopy(record, r, payload, 0, size);
+                        r += size;
+                        frames.Add(new CapturedFrame
+                        {
+                            conn = conn,
+                            hostToClient = (flags & 1) != 0,
+                            notForwarded = (flags & 0x10) != 0,
+                            payload = payload
+                        });
+                    }
+                }
+            }
+
+            return frames;
+        }
+
+        static ulong Varint(byte[] data, ref int at)
+        {
+            ulong value = 0;
+            int shift = 0;
+            while (true)
+            {
+                byte b = data[at++];
+                value |= (ulong)(b & 0x7F) << shift;
+                if ((b & 0x80) == 0)
+                    return value;
+                shift += 7;
+            }
+        }
     }
 }
