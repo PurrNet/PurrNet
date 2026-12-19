@@ -10,6 +10,7 @@
     <a href="https://discord.gg/HnNKdkq9ta"><img alt="discord" src="https://img.shields.io/discord/1288872904272121957?label=discord&color=orange"></a>
     <a href="https://assetstore.unity.com/packages/tools/network/purrnet-297320"><img alt="asset store" src="https://img.shields.io/badge/asset%20store-PurrNet-orange"></a>
     <a href="LICENSE"><img alt="license" src="https://img.shields.io/badge/license-MIT-orange"></a>
+    <a href="https://github.com/PurrNet/PurrNet/actions/workflows/network-tests.yml"><img alt="network tests" src="https://github.com/PurrNet/PurrNet/actions/workflows/network-tests.yml/badge.svg?branch=dev"></a>
 </p>
 
 <p align="center">
@@ -17,6 +18,8 @@
     <a href="https://purrnet.dev/docs">Docs</a> ·
     <a href="https://discord.gg/HnNKdkq9ta">Discord</a> ·
     <a href="https://purrnet.dev/pricing">Support us</a> ·
+    <a href="https://purrnet.dev/use-cases">Use cases</a> ·
+    <a href="https://purrnet.dev/docs/readme/releases-and-stability">Releases</a> ·
     <a href="https://purrnet.dev/studios">For studios</a>
 </p>
 
