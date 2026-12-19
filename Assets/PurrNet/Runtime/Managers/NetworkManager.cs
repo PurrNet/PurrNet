@@ -681,11 +681,11 @@ namespace PurrNet
 
         public static void CallAllRegisters()
         {
-            var allAssemblies = AppDomain.CurrentDomain.GetAssemblies();
+            var allAssemblies = AssemblyLoader.GetLoadedAssemblies();
             var attrAssemblyName = GetSimpleNameOf(typeof(RegisterPackersAttribute));
             using var methodsToCall = DisposableList<TypeRegistrer>.Create(128);
 
-            for (var index = 0; index < allAssemblies.Length; index++)
+            for (var index = 0; index < allAssemblies.Count; index++)
             {
                 var assembly = allAssemblies[index];
 

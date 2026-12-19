@@ -114,7 +114,7 @@ namespace PurrNet.Steam.Editor
         [UsedImplicitly]
         static bool HasOwnFacepunch()
         {
-            foreach (var assembly in System.AppDomain.CurrentDomain.GetAssemblies())
+            foreach (var assembly in AssemblyLoader.GetLoadedAssemblies())
             {
                 if (assembly.GetName().Name.StartsWith("Facepunch.Steamworks"))
                     return true;
