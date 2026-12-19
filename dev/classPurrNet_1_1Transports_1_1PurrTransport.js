@@ -40,6 +40,7 @@ var classPurrNet_1_1Transports_1_1PurrTransport =
     [ "relayUsage", "classPurrNet_1_1Transports_1_1PurrTransport.html#ab2ec985de00ee34b3e33e8e2f2921174", null ],
     [ "roomName", "classPurrNet_1_1Transports_1_1PurrTransport.html#a26e7209d2dea3c2fc5d4c466d0d52af7", null ],
     [ "useNat", "classPurrNet_1_1Transports_1_1PurrTransport.html#a14892dc32e17023db8badbb49b5fda3f", null ],
+    [ "usesHostLoopback", "classPurrNet_1_1Transports_1_1PurrTransport.html#a2eca4e573b452a40afff87fab7c9c491", null ],
     [ "useWebRtcP2P", "classPurrNet_1_1Transports_1_1PurrTransport.html#a9fd61698e2d5ff7268b2b544464282d1", null ],
     [ "onPipeDataReceived", "classPurrNet_1_1Transports_1_1PurrTransport.html#adb6bca90a8777ce2400c79305c628e22", null ]
 ];
