@@ -1,3 +1,10 @@
+## [1.27.1-beta.3](https://github.com/PurrNet/PurrNet/compare/v1.27.1-beta.2...v1.27.1-beta.3) (2026-12-21)
+
+
+### Bug Fixes
+
+* CoreCLR `AppDomain.GetAssemblies()` can return assemblies that were ([f254811](https://github.com/PurrNet/PurrNet/commit/f254811d90e33a1e8c267a89beb192cdd5f3e2b5))
+
 ## [1.27.1-beta.2](https://github.com/PurrNet/PurrNet/compare/v1.27.1-beta.1...v1.27.1-beta.2) (2026-12-19)
 
 
