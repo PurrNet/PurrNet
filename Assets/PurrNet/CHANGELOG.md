@@ -1,3 +1,10 @@
+# [1.28.0-beta.2](https://github.com/PurrNet/PurrNet/compare/v1.28.0-beta.1...v1.28.0-beta.2) (2026-12-21)
+
+
+### Features
+
+* a Consensus room tells NetworkManager of up to 64 players ([c237de9](https://github.com/PurrNet/PurrNet/commit/c237de94bd1ae507065030ebf3c3c326b07f66c1))
+
 # [1.28.0-beta.1](https://github.com/PurrNet/PurrNet/compare/v1.27.1-beta.3...v1.28.0-beta.1) (2026-12-21)
 
 
