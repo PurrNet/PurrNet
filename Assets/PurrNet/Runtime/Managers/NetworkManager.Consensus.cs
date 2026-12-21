@@ -35,8 +35,8 @@ namespace PurrNet
         private bool BindConsensusV3(out Func<(int serial, bool create, string room, int port)> request,
             out Action<int, uint, uint> applied, out Action<int, DisconnectReason> close)
         {
-            bool bound = BindConsensusClient(false, out request, out var wide, out close);
-            applied = bound ? Narrow(wide) : null;
+            bool bound = BindConsensusClient(false, out request, out var seats, out close);
+            applied = bound ? Narrow(Wide(seats)) : null;
             return bound;
         }
 
@@ -51,10 +51,23 @@ namespace PurrNet
             return true;
         }
 
-        // Rooms of up to 32 players: who is in the room and who returns on this tick are a mask each.
+        // Rooms of up to 32 players, for an adapter that has no hook for 64: the two masks in 32 bits each.
         [Preserve]
         private bool BindConsensusWide(out Func<(int serial, bool create, string room, int port)> request,
             out Action<int, uint, uint, uint> applied, out Action<int, DisconnectReason> close,
+            out Func<(Uri balancer, string project, string region)> route)
+        {
+            applied = null;
+            if (!BindConsensusSeats(out request, out var seats, out close, out route)) return false;
+            applied = Wide(seats);
+            return true;
+        }
+
+        // Rooms of up to 64 players: who is in the room and who returns on this tick, a bit a seat
+        // in 64 bits (the lowest is seat 0, player 1).
+        [Preserve]
+        private bool BindConsensusSeats(out Func<(int serial, bool create, string room, int port)> request,
+            out Action<int, uint, ulong, ulong> applied, out Action<int, DisconnectReason> close,
             out Func<(Uri balancer, string project, string region)> route)
         {
             route = null;
@@ -63,13 +76,16 @@ namespace PurrNet
             return true;
         }
 
+        private static Action<int, uint, uint, uint> Wide(Action<int, uint, ulong, ulong> seats) =>
+            (serial, player, roster, back) => seats(serial, player, roster, back);
+
         // An adapter of rooms of up to 8 players passes the active mask in the first byte and
         // players returning on this tick in the second. Older ones send only the first.
         private static Action<int, uint, uint> Narrow(Action<int, uint, uint, uint> wide) =>
             (serial, player, roster) => wide(serial, player, roster & 0xffu, roster >> 8 & 0xffu);
 
         private bool BindConsensusClient(bool supportsRouting, out Func<(int serial, bool create, string room, int port)> request,
-            out Action<int, uint, uint, uint> applied, out Action<int, DisconnectReason> close)
+            out Action<int, uint, ulong, ulong> applied, out Action<int, DisconnectReason> close)
         {
             request = null;
             applied = null;
@@ -207,9 +223,9 @@ namespace PurrNet
         private bool CurrentConsensus(int serial) => _consensusSerial == serial && _consensusTransport != null &&
             _consensusTransport.clientState is ConnectionState.Connecting or ConnectionState.Connected;
 
-        private void AppliedConsensus(int serial, uint player, uint roster, uint back)
+        private void AppliedConsensus(int serial, uint player, ulong roster, ulong back)
         {
-            if (!CurrentConsensus(serial) || player == 0 || player > 32 || (roster & (1u << (int)(player - 1))) == 0) return;
+            if (!CurrentConsensus(serial) || player == 0 || player > 64 || (roster & (1ul << (int)(player - 1))) == 0) return;
             if (!_consensusPlayer.HasValue)
             {
                 _consensusPlayer = new PlayerID(player, false);
@@ -217,10 +233,10 @@ namespace PurrNet
                 if (!CurrentConsensus(serial)) return;
                 OnLocalPlayerReceivedID(_consensusPlayer.Value);
             }
-            for (uint slot = 0; slot < 32 && CurrentConsensus(serial); slot++)
+            for (uint slot = 0; slot < 64 && CurrentConsensus(serial); slot++)
             {
                 var id = new PlayerID(slot + 1, false);
-                var bit = 1u << (int)slot;
+                var bit = 1ul << (int)slot;
                 if ((roster & bit) != 0)
                 {
                     bool returning = (back & bit) != 0;

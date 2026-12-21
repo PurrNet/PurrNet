@@ -95,7 +95,7 @@ namespace PurrNet.Relay.Tests
             _manager.transport = _transport;
             go.SetActive(true);
 
-            _request = (Func<(int serial, bool create, string room, int port)>)Bind("BindConsensusWide")[0];
+            _request = (Func<(int serial, bool create, string room, int port)>)Bind("BindConsensusSeats")[0];
         }
 
         // As Cheetah's adapter does: the newest of these that PurrNet has
@@ -218,6 +218,33 @@ namespace PurrNet.Relay.Tests
             yield return null;
         }
 
+        [Test]
+        public void ARoomHasUpTo64Players()
+        {
+            _transport.roomName = "friends";
+            _manager.StartClient();
+            int serial = _request().serial;
+            var applied = (Action<int, uint, ulong, ulong>)Bind("BindConsensusSeats")[1];
+            var said = new List<string>();
+            _manager.onPlayerJoined += (id, returning, _) => said.Add((returning ? "back " : "joined ") + id.id.value);
+            _manager.onPlayerLeft += (id, _) => said.Add("left " + id.id.value);
+
+            applied(serial, 64, 1ul << 63 | 1ul << 32 | 1, 0);
+            Assert.AreEqual(ConnectionState.Connected, _manager.clientState);
+            Assert.AreEqual(64, _manager.localPlayer.id.value);
+            CollectionAssert.AreEqual(new[] { "joined 1", "joined 33", "joined 64" }, said);
+            Assert.AreEqual(3, _manager.playerCount);
+
+            said.Clear();
+            applied(serial, 64, 1ul << 63 | 1ul << 32, 1ul << 32); // 1 left, and 33 left and came back in one tick
+            CollectionAssert.AreEqual(new[] { "left 1", "left 33", "back 33" }, said);
+
+            said.Clear();
+            applied(serial, 65, 1ul << 63, 0); // No player 65: nothing is said
+            CollectionAssert.IsEmpty(said);
+        }
+
+        // Cheetah 0.20 and 0.21 tell of rooms of up to 32, in 32 bits
         [Test]
         public void ARoomHasUpTo32Players()
         {
