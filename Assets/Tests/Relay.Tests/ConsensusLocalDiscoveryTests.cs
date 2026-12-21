@@ -12,7 +12,8 @@ using Object = UnityEngine.Object;
 namespace PurrNet.Relay.Tests
 {
     /// <summary>
-    /// Consensus with Local Discovery, as far as PurrNet goes: which room the simulation is handed, and when.
+    /// Consensus with Local Discovery, as far as PurrNet goes: which room the simulation is handed, and when,
+    /// and the players it says are in one.
     /// The test stands where the simulation does and asks for the room as its adapter would. It runs in a
     /// project that has PurrNet Cheetah, since Consensus exists only there, and in batch mode, where a
     /// balancer may be a local address.
@@ -94,11 +95,17 @@ namespace PurrNet.Relay.Tests
             _manager.transport = _transport;
             go.SetActive(true);
 
-            var bind = typeof(NetworkManager).GetMethod("BindConsensusRouted", BindingFlags.NonPublic | BindingFlags.Instance);
+            _request = (Func<(int serial, bool create, string room, int port)>)Bind("BindConsensusWide")[0];
+        }
+
+        // As Cheetah's adapter does: the newest of these that PurrNet has
+        object[] Bind(string name)
+        {
+            var bind = typeof(NetworkManager).GetMethod(name, BindingFlags.NonPublic | BindingFlags.Instance);
             Assert.NotNull(bind);
             var bound = new object[4];
             Assert.IsTrue((bool)bind.Invoke(_manager, bound), "a new PurrTransport beside Cheetah hosts with Consensus");
-            _request = (Func<(int serial, bool create, string room, int port)>)bound[0];
+            return bound;
         }
 
         [UnityTearDown]
@@ -209,6 +216,42 @@ namespace PurrNet.Relay.Tests
             Assert.AreEqual("friends", handed.room);
             Assert.AreEqual(0, _discovery.finds);
             yield return null;
+        }
+
+        [Test]
+        public void ARoomHasUpTo32Players()
+        {
+            _transport.roomName = "friends";
+            _manager.StartClient();
+            int serial = _request().serial;
+            var applied = (Action<int, uint, uint, uint>)Bind("BindConsensusWide")[1];
+            var said = new List<string>();
+            _manager.onPlayerJoined += (id, returning, _) => said.Add((returning ? "back " : "joined ") + id.id.value);
+            _manager.onPlayerLeft += (id, _) => said.Add("left " + id.id.value);
+
+            applied(serial, 32, 1u << 31 | 1u << 11 | 1, 0);
+            Assert.AreEqual(ConnectionState.Connected, _manager.clientState);
+            Assert.AreEqual(32, _manager.localPlayer.id.value);
+            CollectionAssert.AreEqual(new[] { "joined 1", "joined 12", "joined 32" }, said);
+            Assert.AreEqual(3, _manager.playerCount);
+
+            said.Clear();
+            applied(serial, 32, 1u << 31 | 1u << 11, 1u << 11); // 1 left, and 12 left and came back in one tick
+            CollectionAssert.AreEqual(new[] { "left 1", "left 12", "back 12" }, said);
+        }
+
+        [Test]
+        public void AnAdapterOfRoomsOf8SaysBothMasksInOneNumber()
+        {
+            _transport.roomName = "friends";
+            _manager.StartClient();
+            int serial = _request().serial;
+            var applied = (Action<int, uint, uint>)Bind("BindConsensusRouted")[1];
+            var said = new List<string>();
+            _manager.onPlayerJoined += (id, returning, _) => said.Add((returning ? "back " : "joined ") + id.id.value);
+
+            applied(serial, 1, 0x8081);
+            CollectionAssert.AreEqual(new[] { "joined 1", "back 8" }, said);
         }
     }
 }

@@ -34,11 +34,27 @@ namespace PurrNet
         [Preserve]
         private bool BindConsensusV3(out Func<(int serial, bool create, string room, int port)> request,
             out Action<int, uint, uint> applied, out Action<int, DisconnectReason> close)
-            => BindConsensusClient(false, out request, out applied, out close);
+        {
+            bool bound = BindConsensusClient(false, out request, out var wide, out close);
+            applied = bound ? Narrow(wide) : null;
+            return bound;
+        }
 
         [Preserve]
         private bool BindConsensusRouted(out Func<(int serial, bool create, string room, int port)> request,
             out Action<int, uint, uint> applied, out Action<int, DisconnectReason> close,
+            out Func<(Uri balancer, string project, string region)> route)
+        {
+            applied = null;
+            if (!BindConsensusWide(out request, out var wide, out close, out route)) return false;
+            applied = Narrow(wide);
+            return true;
+        }
+
+        // Rooms of up to 32 players: who is in the room and who returns on this tick are a mask each.
+        [Preserve]
+        private bool BindConsensusWide(out Func<(int serial, bool create, string room, int port)> request,
+            out Action<int, uint, uint, uint> applied, out Action<int, DisconnectReason> close,
             out Func<(Uri balancer, string project, string region)> route)
         {
             route = null;
@@ -47,8 +63,13 @@ namespace PurrNet
             return true;
         }
 
+        // An adapter of rooms of up to 8 players passes the active mask in the first byte and
+        // players returning on this tick in the second. Older ones send only the first.
+        private static Action<int, uint, uint> Narrow(Action<int, uint, uint, uint> wide) =>
+            (serial, player, roster) => wide(serial, player, roster & 0xffu, roster >> 8 & 0xffu);
+
         private bool BindConsensusClient(bool supportsRouting, out Func<(int serial, bool create, string room, int port)> request,
-            out Action<int, uint, uint> applied, out Action<int, DisconnectReason> close)
+            out Action<int, uint, uint, uint> applied, out Action<int, DisconnectReason> close)
         {
             request = null;
             applied = null;
@@ -186,11 +207,9 @@ namespace PurrNet
         private bool CurrentConsensus(int serial) => _consensusSerial == serial && _consensusTransport != null &&
             _consensusTransport.clientState is ConnectionState.Connecting or ConnectionState.Connected;
 
-        // The adapter passes the active mask in the first byte and players
-        // returning on this tick in the second. Older adapters send only the first.
-        private void AppliedConsensus(int serial, uint player, uint roster)
+        private void AppliedConsensus(int serial, uint player, uint roster, uint back)
         {
-            if (!CurrentConsensus(serial) || player == 0 || player > 8 || (roster & (1u << (int)(player - 1))) == 0) return;
+            if (!CurrentConsensus(serial) || player == 0 || player > 32 || (roster & (1u << (int)(player - 1))) == 0) return;
             if (!_consensusPlayer.HasValue)
             {
                 _consensusPlayer = new PlayerID(player, false);
@@ -198,13 +217,13 @@ namespace PurrNet
                 if (!CurrentConsensus(serial)) return;
                 OnLocalPlayerReceivedID(_consensusPlayer.Value);
             }
-            for (uint slot = 0; slot < 8 && CurrentConsensus(serial); slot++)
+            for (uint slot = 0; slot < 32 && CurrentConsensus(serial); slot++)
             {
                 var id = new PlayerID(slot + 1, false);
                 var bit = 1u << (int)slot;
                 if ((roster & bit) != 0)
                 {
-                    bool returning = (roster & (bit << 8)) != 0;
+                    bool returning = (back & bit) != 0;
                     // A leave and rejoin may be closed in the same tick.
                     if (returning && _consensusPlayers.Remove(id))
                     {
