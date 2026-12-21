@@ -6,6 +6,15 @@ namespace PurrNet.Utils
 {
     public static class AssemblyDependencyScope
     {
+        public static Assembly[] GetLoaded()
+        {
+#if UNITY_6000_5_OR_NEWER
+            return System.Linq.Enumerable.ToArray(UnityEngine.Assemblies.CurrentAssemblies.GetLoadedAssemblies());
+#else
+            return AppDomain.CurrentDomain.GetAssemblies();
+#endif
+        }
+
         // A subclass must depend on its base type's assembly, possibly through
         // another assembly or a type forwarder. Unresolved references stay eligible.
         public static HashSet<Assembly> Find(Assembly[] loaded, Assembly target)
