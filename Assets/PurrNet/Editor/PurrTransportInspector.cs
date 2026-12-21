@@ -67,7 +67,7 @@ namespace PurrNet.Editor
             private static async Task<(bool? enabled, string url, string message)> Fetch(string project, PurrTransportInspector inspector)
             {
                 try { return await _readReplay(project); }
-                catch (Exception) { return (null, null, "Could not read the replay setting. Refresh to try again."); }
+                catch (Exception) { return (null, null, "Could not read replay status. Refresh to try again."); }
                 finally { if (inspector) inspector.Repaint(); }
             }
 
@@ -85,14 +85,14 @@ namespace PurrNet.Editor
                 {
                     EditorGUILayout.LabelField(label, pending ? "Checking…" : policy.enabled switch
                     {
-                        true => "On", false => "Off", null => "Unknown"
+                        true => "On", false => "Suspended", null => "Unknown"
                     });
                     using (new EditorGUI.DisabledScope(pending))
                         if (GUILayout.Button("Refresh", GUILayout.ExpandWidth(false))) _request = Fetch(project, inspector);
                 }
                 if (pending) return;
                 EditorGUILayout.HelpBox(policy.message, policy.enabled.HasValue ? MessageType.Info : MessageType.Warning);
-                if (policy.url != null && GUILayout.Button(policy.enabled == true ? "Manage replay or opt out" : "Manage replay"))
+                if (policy.url != null && GUILayout.Button("View replay status"))
                     Application.OpenURL(policy.url);
             }
         }
