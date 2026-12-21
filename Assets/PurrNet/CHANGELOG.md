@@ -1,3 +1,15 @@
+# [1.28.0-beta.1](https://github.com/PurrNet/PurrNet/compare/v1.27.1-beta.3...v1.28.0-beta.1) (2026-12-21)
+
+
+### Bug Fixes
+
+* show replay storage status instead of offering a project opt-out ([66d9a84](https://github.com/PurrNet/PurrNet/commit/66d9a8405cd8c57c502924130976936139bfd498))
+
+
+### Features
+
+* a Consensus room tells NetworkManager of up to 32 players ([47ec3d6](https://github.com/PurrNet/PurrNet/commit/47ec3d632e21020ebfae70af6701125375195e6f))
+
 ## [1.27.1-beta.3](https://github.com/PurrNet/PurrNet/compare/v1.27.1-beta.2...v1.27.1-beta.3) (2026-12-21)
 
 
