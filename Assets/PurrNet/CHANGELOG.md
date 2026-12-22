@@ -1,3 +1,10 @@
+# [1.28.0-beta.5](https://github.com/PurrNet/PurrNet/compare/v1.28.0-beta.4...v1.28.0-beta.5) (2026-12-22)
+
+
+### Bug Fixes
+
+* PlayerSpawner waits for a host promotion before it spawns players already in the scene ([8d6bdd5](https://github.com/PurrNet/PurrNet/commit/8d6bdd5211fdba12c337098b599a012246031603))
+
 # [1.28.0-beta.4](https://github.com/PurrNet/PurrNet/compare/v1.28.0-beta.3...v1.28.0-beta.4) (2026-12-22)
 
 
