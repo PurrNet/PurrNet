@@ -1,3 +1,10 @@
+# [1.28.0-beta.6](https://github.com/PurrNet/PurrNet/compare/v1.28.0-beta.5...v1.28.0-beta.6) (2026-12-22)
+
+
+### Bug Fixes
+
+* a web player who closes the tab leaves the match at once ([8df373a](https://github.com/PurrNet/PurrNet/commit/8df373a0b8cc6b1a4db65514a05c537311a9319e))
+
 # [1.28.0-beta.5](https://github.com/PurrNet/PurrNet/compare/v1.28.0-beta.4...v1.28.0-beta.5) (2026-12-22)
 
 
