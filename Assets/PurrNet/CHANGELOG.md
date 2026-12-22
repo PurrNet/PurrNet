@@ -1,3 +1,10 @@
+# [1.28.0-beta.3](https://github.com/PurrNet/PurrNet/compare/v1.28.0-beta.2...v1.28.0-beta.3) (2026-12-22)
+
+
+### Bug Fixes
+
+* **codegen:** generated types no longer hide PurrNet from code in the user's namespace on Unity 7000 ([ea7a474](https://github.com/PurrNet/PurrNet/commit/ea7a4748a20da37db316b9f2714a5a5ff38eb70f))
+
 # [1.28.0-beta.2](https://github.com/PurrNet/PurrNet/compare/v1.28.0-beta.1...v1.28.0-beta.2) (2026-12-21)
 
 
