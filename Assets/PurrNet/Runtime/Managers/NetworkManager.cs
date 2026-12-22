@@ -2404,6 +2404,7 @@ namespace PurrNet
             isPromotingToServer = false;
             isPromotedHost = true;
 
+            RaisePromotedToServer();
             StartHostMigrationRoster();
 
             if (_networkRules && _networkRules.ShouldMigrateAsHost())

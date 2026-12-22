@@ -194,6 +194,24 @@ namespace PurrNet
         /// </summary>
         public bool isPromotedHost { get; private set; }
 
+        /// <summary>
+        /// Fires once a promotion is through: the old session's objects belong to this server, so it can spawn.
+        /// Server events are subscribed before that, while <see cref="isPromotingToServer"/> is still true.
+        /// </summary>
+        internal event Action onPromotedToServer;
+
+        private void RaisePromotedToServer()
+        {
+            try
+            {
+                onPromotedToServer?.Invoke();
+            }
+            catch (Exception e)
+            {
+                PurrLogger.LogException(e);
+            }
+        }
+
         /// <summary>True when <paramref name="player"/> is from the old session and has not reconnected to this promoted host yet.</summary>
         public bool IsHostMigrationPlayerPending(PlayerID player) => _hostMigrationPendingPlayers.Contains(player);
 

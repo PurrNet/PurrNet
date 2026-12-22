@@ -25,6 +25,9 @@ public class HostMigrationPlayerAvatarTests
     static readonly FieldInfo PlayerPrefabField =
         typeof(PlayerSpawner).GetField("_playerPrefab", BindingFlags.Instance | BindingFlags.NonPublic);
 
+    static readonly FieldInfo IgnoreNetworkRulesField =
+        typeof(PlayerSpawner).GetField("_ignoreNetworkRules", BindingFlags.Instance | BindingFlags.NonPublic);
+
     static readonly MethodInfo OnPlayerLoadedSceneMethod =
         typeof(PlayerSpawner).GetMethod("OnPlayerLoadedScene", BindingFlags.Instance | BindingFlags.NonPublic);
 
@@ -183,6 +186,54 @@ public class HostMigrationPlayerAvatarTests
             yield return null;
 
         Assert.That(AvatarsOwnedBy(promoted, player), Is.EqualTo(1), "the promoted player got a second avatar");
+    }
+
+    // Bots stay in the scene through the promotion, so a PlayerSpawner sees them as soon as it subscribes.
+    [UnityTest]
+    public IEnumerator PromotedHost_BotsHaveOneAvatarEach_WithAPlayerSpawnerInTheScene([Values] bool ignoreNetworkRules)
+    {
+        var first = CreateManager("FirstServer", FirstPort);
+        var promoted = CreateManager("Promoted", FirstPort);
+
+        first.StartServer();
+        yield return WaitUntil(() => first.isServer);
+        promoted.StartClient();
+        yield return WaitUntil(() => promoted.isLocalPlayerReady);
+        Assert.That(promoted.isLocalPlayerReady, Is.True, "the client did not join");
+
+        var withAvatar = first.playerModule.CreateBot();
+        var withoutAvatar = first.playerModule.CreateBot();
+        SpawnAvatar(first, withAvatar);
+        yield return WaitUntil(() => AvatarsOwnedBy(promoted, withAvatar) == 1 && promoted.playerCount == 3);
+        Assert.That(AvatarsOwnedBy(promoted, withAvatar), Is.EqualTo(1), "the client never received the bot's avatar");
+        Assert.That(promoted.playerCount, Is.EqualTo(3), "the client does not know the bots");
+
+        SetMainManager(promoted);
+        var spawnerObject = new GameObject("PlayerSpawner");
+        spawnerObject.SetActive(false);
+        _created.Add(spawnerObject);
+        var spawner = spawnerObject.AddComponent<PlayerSpawner>();
+        PlayerPrefabField.SetValue(spawner, _prefab);
+        IgnoreNetworkRulesField.SetValue(spawner, ignoreNetworkRules);
+        spawnerObject.SetActive(true);
+
+        // The old host is gone first: still running in this process, it would take what the promoted one spawns.
+        promoted.PreserveClientStateForHostMigration();
+        first.StopServer();
+        yield return WaitUntil(() => first.serverState == ConnectionState.Disconnected &&
+                                     promoted.clientState == ConnectionState.Disconnected);
+
+        // An error logged on the way, like a spawn before the hierarchy is the server's, fails the test.
+        ((UDPTransport)promoted.transport).serverPort = SecondPort;
+        promoted.PromoteToServer();
+        yield return WaitUntil(() => promoted.isHost && promoted.isLocalPlayerReady && !promoted.isPromotingToServer);
+        Assert.That(promoted.isHost, Is.True, "the client was not promoted to host");
+        for (int i = 0; i < 10; i++)
+            yield return null;
+
+        Assert.That(AvatarsOwnedBy(promoted, withAvatar), Is.EqualTo(1), "the bot does not have exactly the avatar it had");
+        Assert.That(AvatarsOwnedBy(promoted, withoutAvatar), Is.EqualTo(1), "the bot without an avatar did not get one");
+        Assert.That(AvatarsOwnedBy(promoted, promoted.localPlayer), Is.EqualTo(1), "the promoted player did not get an avatar");
     }
 
     [UnityTest]

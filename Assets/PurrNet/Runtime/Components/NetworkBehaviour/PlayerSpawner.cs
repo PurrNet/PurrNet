@@ -36,6 +36,9 @@ namespace PurrNet
         private IProvideSpawnPoints _spawnPointProvider;
         private IProvidePrefabInstantiated _prefabInstantiatedProvider;
 
+        // The manager whose promotion this waits for before it spawns the players already in the scene.
+        private NetworkManager _promoting;
+
         /// <summary>
         /// Sets a provider that will be used to provide spawn points for players.
         /// Spawn points lists will be ignored.
@@ -98,28 +101,69 @@ namespace PurrNet
             {
                 scenePlayersModule.onPlayerLoadedScene += OnPlayerLoadedScene;
 
-                if (!manager.TryGetModule(out ScenesModule scenes, true))
-                    return;
-
-                if (!scenes.TryGetSceneID(gameObject.scene, out var sceneID))
-                    return;
-
-                if (scenePlayersModule.TryGetPlayersInScene(sceneID, out var players))
+                if (manager.isPromotingToServer)
                 {
-                    foreach (var player in players)
-                        OnPlayerLoadedScene(player, sceneID, true);
+                    WaitForPromotion(manager);
+                    return;
                 }
+
+                SpawnPlayersInScene(manager);
+            }
+        }
+
+        // Nothing can spawn until the old session's objects belong to this server.
+        private void WaitForPromotion(NetworkManager manager)
+        {
+            StopWaitingForPromotion();
+            _promoting = manager;
+            manager.onPromotedToServer += OnPromotedToServer;
+        }
+
+        private void StopWaitingForPromotion()
+        {
+            if (_promoting is null)
+                return;
+
+            _promoting.onPromotedToServer -= OnPromotedToServer;
+            _promoting = null;
+        }
+
+        private void OnPromotedToServer()
+        {
+            var promoted = _promoting;
+            StopWaitingForPromotion();
+            SpawnPlayersInScene(promoted);
+        }
+
+        private void SpawnPlayersInScene(NetworkManager manager)
+        {
+            if (!manager.TryGetModule(out ScenePlayersModule scenePlayersModule, true) ||
+                !manager.TryGetModule(out ScenesModule scenes, true))
+                return;
+
+            if (!scenes.TryGetSceneID(gameObject.scene, out var sceneID))
+                return;
+
+            if (scenePlayersModule.TryGetPlayersInScene(sceneID, out var players))
+            {
+                foreach (var player in players)
+                    OnPlayerLoadedScene(player, sceneID, true);
             }
         }
 
         public override void Unsubscribe(NetworkManager manager, bool asServer)
         {
+            if (asServer)
+                StopWaitingForPromotion();
+
             if (asServer && manager.TryGetModule(out ScenePlayersModule scenePlayersModule, true))
                 scenePlayersModule.onPlayerLoadedScene -= OnPlayerLoadedScene;
         }
 
         private void OnDestroy()
         {
+            StopWaitingForPromotion();
+
             if (NetworkManager.main &&
                 NetworkManager.main.TryGetModule(out ScenePlayersModule scenePlayersModule, true))
                 scenePlayersModule.onPlayerLoadedScene -= OnPlayerLoadedScene;
@@ -143,10 +187,16 @@ namespace PurrNet
             if (!asServer)
                 return;
 
+            // Whoever loads the scene meanwhile is spawned with the others in OnPromotedToServer.
+            if (main.isPromotingToServer)
+                return;
+
             bool isDestroyOnDisconnectEnabled = main.networkRules.ShouldDespawnOnOwnerDisconnect();
             // On a promoted host the player's avatar from before the host left is still here, whatever the rules.
             bool mayAlreadyHaveOne = !isDestroyOnDisconnectEnabled || main.isPromotedHost;
-            if (!_ignoreNetworkRules && mayAlreadyHaveOne && PlayerOwnsPlayerPrefab(main, player))
+            // A bot never left, so ignoring the rules does not give it a second avatar.
+            bool stayedThroughPromotion = main.isPromotedHost && player.isBot;
+            if ((!_ignoreNetworkRules || stayedThroughPromotion) && mayAlreadyHaveOne && PlayerOwnsPlayerPrefab(main, player))
                 return;
 
             GameObject newPlayer;
