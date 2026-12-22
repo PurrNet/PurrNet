@@ -1,3 +1,10 @@
+# [1.28.0-beta.4](https://github.com/PurrNet/PurrNet/compare/v1.28.0-beta.3...v1.28.0-beta.4) (2026-12-22)
+
+
+### Features
+
+* Hosted consensus rooms work in the editor with no project linked ([b942c9b](https://github.com/PurrNet/PurrNet/commit/b942c9b4a9c20d071eacc5b02b103d24700bdfdd))
+
 # [1.28.0-beta.3](https://github.com/PurrNet/PurrNet/compare/v1.28.0-beta.2...v1.28.0-beta.3) (2026-12-22)
 
 
