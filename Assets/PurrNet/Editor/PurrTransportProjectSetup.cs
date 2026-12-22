@@ -68,7 +68,9 @@ namespace PurrNet.Editor
                         EditorGUILayout.HelpBox("Player builds need their own project link or a public key at runtime.", MessageType.Warning);
                     return;
                 }
-                EditorGUILayout.HelpBox(PurrTransport.ConsensusSetup, MessageType.Warning);
+                EditorGUILayout.HelpBox(string.IsNullOrEmpty(project)
+                    ? "No project is linked. Rooms work in the editor without one, but not in player builds: StartHost and StartClient are refused in a build until you link one. It's free."
+                    : PurrTransport.ConsensusKey, MessageType.Warning);
             }
             else if (PurrServicesProjectLink.isLinked)
             {

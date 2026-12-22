@@ -200,8 +200,10 @@ namespace PurrNet.Transports
         }
 
         internal const string DefaultBalancerUrl = "https://purrtransport.purrservers.com/";
-        internal const string ConsensusSetup = "Hosted consensus requires a project. Link one in Tools/PurrNet/PurrServices " +
-            "or set PurrTransport.projectKey to its public key (pk_pub_) before StartHost or StartClient.";
+        internal const string ConsensusSetup = "Hosted consensus requires a project outside the editor. Link a free one in Tools/PurrNet/PurrServices " +
+            "and build again, or set PurrTransport.projectKey to its public key (pk_pub_) before StartHost or StartClient.";
+        internal const string ConsensusKey = "PurrTransport.projectKey isn't a public project key. Set it to the key that starts with pk_pub_ " +
+            "on the project's page, or clear it to use the project linked in Tools/PurrNet/PurrServices.";
         internal const string ConsensusEndpoint = "Set Master Server under Advanced to the HTTPS balancer origin or http://127.0.0.1:<port>/ for local Consensus play.";
 
         internal static bool ConsensusAddress(string value, out Uri url, out bool routed)
@@ -247,14 +249,16 @@ namespace PurrNet.Transports
             port = url.Port;
             if (!routed) return true;
 
-            var key = projectKey?.Trim();
-            if (!PublicProject(key))
+            // With no project linked the editor still has rooms, apart from every project's. A build has none.
+            var key = projectKey?.Trim() ?? "";
+            if (key.Length == 0 ? !Application.isEditor : !PublicProject(key))
             {
-                PurrLogger.LogError(ConsensusSetup);
+                PurrLogger.LogError(key.Length == 0 ? ConsensusSetup : ConsensusKey);
                 return false;
             }
 #if UNITY_EDITOR || PURR_CONSENSUS_PLAYER_TRIAL
-            if (url.Scheme == "http" && key != Environment.GetEnvironmentVariable("PURR_CONSENSUS_TEST_PROJECT"))
+            var fixture = Environment.GetEnvironmentVariable("PURR_CONSENSUS_TEST_PROJECT");
+            if (url.Scheme == "http" && (string.IsNullOrEmpty(fixture) || key.Length != 0 && key != fixture))
             {
                 PurrLogger.LogError(ConsensusEndpoint);
                 return false;
