@@ -15,6 +15,7 @@ var PurrRtcLibrary = {
         recvCap: 0,
         recvBusy: false,
         sendBuf: null,
+        closesWithPage: false,
 
         acquireRecv: function (length) {
             if (length <= 0) return 0;
@@ -41,6 +42,22 @@ var PurrRtcLibrary = {
             } else {
                 _free(pointer);
             }
+        },
+
+        // A closed tab does not close its peer connections in a way the other side notices: the relay kept a host that
+        // left for about 30 seconds. The page is going away, so the game itself is not called.
+        // Direct links are left alone. A player who loses one leaves the relay's room too, and if the relay hears that
+        // before the host's own goodbye, it deletes the room and nobody can take over the match.
+        closeWithPage: function () {
+            if (PurrRtc.closesWithPage || typeof window === 'undefined') return;
+            PurrRtc.closesWithPage = true;
+            window.addEventListener('pagehide', function (event) {
+                // Kept for the back button: the page may come back with its connections.
+                if (event.persisted) return;
+                Object.keys(PurrRtc.sessions).forEach(function (id) {
+                    if (!PurrRtc.sessions[id].peer) PurrRtc.dispose(PurrRtc.sessions[id]);
+                });
+            });
         },
 
         live: function (session) {
@@ -229,6 +246,7 @@ var PurrRtcLibrary = {
                 opened: opened, closed: closed, data: data, error: error, fallback: fallback
             };
             PurrRtc.sessions[session.id] = session;
+            PurrRtc.closeWithPage();
             session.timer = setTimeout(function () { PurrRtc.fail(session, 'WebRTC connection timed out.'); }, PurrRtc.setupTimeout);
             // The managed instance must be registered before any callback can run.
             Promise.resolve().then(function () { PurrRtc.negotiate(session, endpoint); });
