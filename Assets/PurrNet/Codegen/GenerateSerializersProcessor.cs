@@ -86,6 +86,13 @@ namespace PurrNet.Codegen
                 .Replace("`", "_").Replace("/", "_").Replace("[", "_I_").Replace("]", "_I_");
         }
 
+        // PurrNet's part comes first: as <user's>.PurrNet.CodeGen it hides PurrNet from code in the user's namespace,
+        // in assemblies compiled against the processed one (Unity 7000's incremental builds).
+        internal static string GeneratedNamespace(string kind, string userNamespace) =>
+            string.IsNullOrWhiteSpace(userNamespace)
+                ? $"PurrNet.CodeGen.{kind}"
+                : $"PurrNet.CodeGen.{kind}.{userNamespace}";
+
         private static void AddSerializerToAssembly(AssemblyDefinition assembly, TypeDefinition serializerClass,
             TypeDefinition serializerParent)
         {
@@ -124,16 +131,11 @@ namespace PurrNet.Codegen
             if (resolvedType.DeclaringType != null)
             {
                 var declaring = resolvedType.DeclaringType.Resolve();
-                namespaceName = string.IsNullOrWhiteSpace(declaring.Namespace)
-                    ? "PurrNet.CodeGen.Serializers"
-                    : declaring.Namespace + ".PurrNet.CodeGen.Serializers";
+                namespaceName = GeneratedNamespace("Serializers", declaring.Namespace);
             }
             else
             {
-                namespaceName = type.Namespace;
-                if (string.IsNullOrWhiteSpace(namespaceName))
-                    namespaceName = "PurrNet.CodeGen.Serializers";
-                else namespaceName += ".PurrNet.CodeGen.Serializers";
+                namespaceName = GeneratedNamespace("Serializers", type.Namespace);
             }
             var serializerClass = new TypeDefinition(namespaceName,
                 $"{MakeFullNameValidCSharp(type.FullName)}_Serializer",

@@ -61,9 +61,7 @@ namespace PurrNet.Codegen
 
         static TypeDefinition CreateManifestClass(ModuleDefinition module, TypeDefinition type)
         {
-            string namespaceName = string.IsNullOrWhiteSpace(type.Namespace)
-                ? "PurrNet.CodeGen.Manifest"
-                : type.Namespace + ".PurrNet.CodeGen.Manifest";
+            string namespaceName = GenerateSerializersProcessor.GeneratedNamespace("Manifest", type.Namespace);
 
             string className =
                 $"{GenerateSerializersProcessor.MakeFullNameValidCSharp(type.FullName)}_RPCManifest";
