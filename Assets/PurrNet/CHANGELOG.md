@@ -1,3 +1,10 @@
+# [1.28.0-beta.10](https://github.com/PurrNet/PurrNet/compare/v1.28.0-beta.9...v1.28.0-beta.10) (2026-12-23)
+
+
+### Performance Improvements
+
+* PurrTransport opens and joins relay rooms in about half the time ([1a36366](https://github.com/PurrNet/PurrNet/commit/1a36366b146ae7275e649fe0da1af58093d73f10))
+
 # [1.28.0-beta.9](https://github.com/PurrNet/PurrNet/compare/v1.28.0-beta.8...v1.28.0-beta.9) (2026-12-23)
 
 
