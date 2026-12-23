@@ -1,3 +1,10 @@
+# [1.28.0-beta.8](https://github.com/PurrNet/PurrNet/compare/v1.28.0-beta.7...v1.28.0-beta.8) (2026-12-23)
+
+
+### Bug Fixes
+
+* Region is a dropdown with Auto in Consensus mode too ([f89a379](https://github.com/PurrNet/PurrNet/commit/f89a379de053b0891e64841b48792926a5ab903c))
+
 # [1.28.0-beta.7](https://github.com/PurrNet/PurrNet/compare/v1.28.0-beta.6...v1.28.0-beta.7) (2026-12-23)
 
 
