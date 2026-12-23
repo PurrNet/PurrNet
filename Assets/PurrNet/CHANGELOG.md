@@ -1,3 +1,10 @@
+# [1.28.0-beta.9](https://github.com/PurrNet/PurrNet/compare/v1.28.0-beta.8...v1.28.0-beta.9) (2026-12-23)
+
+
+### Bug Fixes
+
+* **codegen:** register the type hash of MonoBehaviours with static RPCs that are also RPC parameters ([a87d4c5](https://github.com/PurrNet/PurrNet/commit/a87d4c564b9ff4c9be5efffedacd8dfbeff08f73))
+
 # [1.28.0-beta.8](https://github.com/PurrNet/PurrNet/compare/v1.28.0-beta.7...v1.28.0-beta.8) (2026-12-23)
 
 
