@@ -4504,6 +4504,10 @@ namespace PurrNet.Codegen
                 using (profile?.Measure(IlppProfile.Phase.ExpandNested))
                     ExpandNested(assemblyDefinition, typesToGenerateSerializer);
 
+                var rpcOwnersWithSerializer =
+                    new HashSet<TypeReference>(typesToPrepareHasher, TypeReferenceEqualityComparer.Default);
+                rpcOwnersWithSerializer.IntersectWith(typesToGenerateSerializer);
+
                 // remove any typesToGenerateSerializer from typesToPrepareHasher
                 typesToPrepareHasher.ExceptWith(typesToGenerateSerializer);
 
@@ -4513,7 +4517,7 @@ namespace PurrNet.Codegen
                 {
                     foreach (var typeRef in typesToGenerateSerializer)
                         GenerateSerializersProcessor.HandleType(false, assemblyDefinition, typeRef, visitedTypes,
-                            typesToIgnoreForSerialization, typesToIgnoreForDelta);
+                            typesToIgnoreForSerialization, typesToIgnoreForDelta, rpcOwnersWithSerializer);
                 }
 
                 using (profile?.Measure(IlppProfile.Phase.Hashers))

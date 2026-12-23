@@ -109,7 +109,7 @@ namespace PurrNet.Codegen
 
         public static void HandleType(bool hashOnly, AssemblyDefinition assembly, TypeReference type,
             HashSet<string> visited, HashSet<TypeReference> ignoreSerialization,
-            HashSet<TypeReference> ignoreDelta)
+            HashSet<TypeReference> ignoreDelta, HashSet<TypeReference> rpcOwners = null)
         {
             if (!visited.Add(type.FullName))
                 return;
@@ -180,6 +180,12 @@ namespace PurrNet.Codegen
                 !HasInterface(resolvedType, typeof(IPackedAuto)) &&
                 !HasInterface(resolvedType, typeof(IPackedSimple)))
             {
+                if (rpcOwners?.Contains(type) == true && !type.HasGenericParameters &&
+                    !type.ContainsGenericParameter)
+                {
+                    AddSerializerToAssembly(assembly, serializerClass, serializerParent);
+                    HandleHashOnly(assembly, type, serializerClass);
+                }
                 return;
             }
 

@@ -143,7 +143,7 @@ namespace PurrNet.Packing
             else
             {
                 var vtype = value.GetType();
-                type = Hasher.IsRegistered(vtype) ? vtype : typeof(T);
+                type = Hasher.IsRegistered(vtype) && Packer.HasExactCodec(vtype) ? vtype : typeof(T);
             }
 
             bool isTypeSameAsGeneric = type == typeof(T);
@@ -307,6 +307,9 @@ namespace PurrNet.Packing
             _readWrappedMethods.TryAdd(type, wrapper);
             _readExactMethods.TryAdd(type, exact);
         }
+
+        internal static bool HasExactCodec(Type type) =>
+            _writeExactMethods.ContainsKey(type) && _readExactMethods.ContainsKey(type);
 
         internal static MethodInfo ResolveMethod(object codec)
         {
