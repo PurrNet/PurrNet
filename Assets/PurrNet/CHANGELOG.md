@@ -1,3 +1,10 @@
+# [1.28.0-beta.7](https://github.com/PurrNet/PurrNet/compare/v1.28.0-beta.6...v1.28.0-beta.7) (2026-12-23)
+
+
+### Bug Fixes
+
+* SyncArray of a custom struct no longer throws "Type is not registered" ([15c3730](https://github.com/PurrNet/PurrNet/commit/15c3730db2cc41af3fdb6be19c2f104763c77b30))
+
 # [1.28.0-beta.6](https://github.com/PurrNet/PurrNet/compare/v1.28.0-beta.5...v1.28.0-beta.6) (2026-12-22)
 
 
