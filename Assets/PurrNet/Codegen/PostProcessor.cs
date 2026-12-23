@@ -5266,6 +5266,10 @@ namespace PurrNet.Codegen
 
                 return concreteGenericInstance;
             }
+            else if (type is ArrayType arrayType)
+            {
+                return new ArrayType(SubstituteGenericParameters(arrayType.ElementType, genericMapping), arrayType.Rank);
+            }
             else if (type is GenericParameter genericParameter)
             {
                 // Replace the generic parameter with its mapped concrete type
