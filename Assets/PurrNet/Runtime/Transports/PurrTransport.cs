@@ -1164,6 +1164,8 @@ namespace PurrNet.Transports
         private HostJoinInfo _hostJoinInfo;
         private string _hostJoinKey;
         private int _listenAttempts;
+        // The relay has the room this transport is starting to host, so its own client can ask to join it.
+        private bool _hostRoomOpen;
         private string hostJoinKey => $"{_host}|{_roomName}|{projectKey}";
         readonly TcpConfig _tcpConfig = new(noDelay: true, sendTimeout: 0, receiveTimeout: 0);
 
@@ -1649,6 +1651,8 @@ namespace PurrNet.Transports
                     StopListening();
 
                 listenerState = ConnectionState.Connecting;
+                bool native = Application.platform != RuntimePlatform.WebGLPlayer;
+                Task<IPAddress[]> addressing = null;
 
                 // Made up before anything is waited for, so roomName already says it when Listen returns.
                 bool discovered = localDiscovery && !_hasPreparedHostMigration;
@@ -1671,6 +1675,9 @@ namespace PurrNet.Transports
                     }
                     else
                     {
+                        // Which room is told while the region is found, and while the room is opened there.
+                        var announcing = discovered ? AnnounceLocalRoom(token) : null;
+
                         if (!hasRegionAndHost)
                         {
                             var relayServer = await PurrTransportUtils.GetRelayServerAsync(_masterServer, token);
@@ -1680,14 +1687,23 @@ namespace PurrNet.Transports
                             _host = relayServer.host;
                         }
 
-                        if (discovered)
+                        if (native)
+                            addressing = Dns.GetHostAddressesAsync(_host);
+
+                        var opening = _hostJoinKey != hostJoinKey ? OpenRoom(token) : null;
+
+                        if (announcing != null)
                         {
-                            await AnnounceLocalRoom(token);
+                            var made = _roomName;
+                            await announcing;
                             if (token.IsCancellationRequested)
                                 return;
+                            // A balancer from before Local Discovery: the room to host is the Room Name.
+                            if (_roomName != made)
+                                opening = null;
                         }
 
-                        bool roomExists = _hostJoinKey == hostJoinKey &&
+                        bool roomExists = opening == null && _hostJoinKey == hostJoinKey &&
                                           await PurrTransportUtils.RoomExistsAsync(_masterServer, _roomName, projectKey);
                         if (token.IsCancellationRequested)
                             return;
@@ -1695,7 +1711,7 @@ namespace PurrNet.Transports
                         if (!roomExists)
                         {
                             var joinKey = hostJoinKey;
-                            var joinInfo = await PurrTransportUtils.Alloc(_masterServer, _region, _roomName, token, projectKey);
+                            var joinInfo = await (opening ?? OpenRoom(token));
                             if (token.IsCancellationRequested)
                             {
                                 // Stopped but not replaced: remember the room, so the next attempt reuses it.
@@ -1724,13 +1740,15 @@ namespace PurrNet.Transports
                     if (token.IsCancellationRequested)
                         return;
 
-                    if (Application.platform != RuntimePlatform.WebGLPlayer)
+                    _hostRoomOpen = !_hasPreparedHostMigration;
+
+                    if (native)
                     {
                         _isUsingUDP = true;
 
                         _udpServer.NatPunchEnabled = attemptDirectConnection;
                         _udpServer.StartInManualMode(0);
-                        var addresses = await Dns.GetHostAddressesAsync(_host);
+                        var addresses = await (addressing ?? Dns.GetHostAddressesAsync(_host));
                         if (token.IsCancellationRequested)
                             return;
                         var ipv4 = addresses.FirstOrDefault(ip => ip.AddressFamily == AddressFamily.InterNetwork)
@@ -1784,6 +1802,9 @@ namespace PurrNet.Transports
             }
         }
 
+        private Task<HostJoinInfo> OpenRoom(CancellationTokenSource token) =>
+            PurrTransportUtils.Alloc(_masterServer, _region, _roomName, token, projectKey);
+
         private void ReportListenFailure(Exception e)
         {
             if (e.Message == _lastListenFailure)
@@ -1804,6 +1825,7 @@ namespace PurrNet.Transports
             ClearConnections();
             _webRtcHostInbox.Clear();
             CancelAll(true);
+            _hostRoomOpen = false;
 
             if (_server != null)
             {
@@ -1889,8 +1911,19 @@ namespace PurrNet.Transports
                 AddCancellation(token, false);
                 clientState = ConnectionState.Connecting;
 
+                // The host's own client asks to join as soon as the room is open, while its host signs in.
+                Task<ClientJoinInfo> joining = null;
                 while (listenerState == ConnectionState.Connecting)
-                    await UnityLatestUpdate.Yield();
+                {
+                    if (joining == null && _hostRoomOpen)
+                        joining = PurrTransportUtils.Join(_masterServer, _roomName, token, projectKey);
+                    await UnityLatestUpdate.NextUpdate();
+                    if (token.IsCancellationRequested)
+                        return;
+                }
+
+                if (listenerState != ConnectionState.Connected)
+                    joining = null;
 
                 if (token.IsCancellationRequested)
                     return;
@@ -1907,7 +1940,7 @@ namespace PurrNet.Transports
                         return;
                 }
 
-                var joinInfo = await PurrTransportUtils.Join(_masterServer, _roomName, token, projectKey);
+                var joinInfo = await (joining ?? PurrTransportUtils.Join(_masterServer, _roomName, token, projectKey));
                 if (token.IsCancellationRequested)
                     return;
 
@@ -1923,7 +1956,10 @@ namespace PurrNet.Transports
                     _udpClient.NatPunchEnabled = attemptDirectConnection && !_ownHostClient;
                     _udpClient.StartInManualMode(0);
 
-                    var addresses = await Dns.GetHostAddressesAsync(_clientJoinInfo.host);
+                    // The host has just looked its relay up.
+                    var addresses = _ownHostClient && _clientJoinInfo.host == _host && _relayUdpEndPoint != null
+                        ? new[] { _relayUdpEndPoint.Address }
+                        : await Dns.GetHostAddressesAsync(_clientJoinInfo.host);
                     if (token.IsCancellationRequested)
                         return;
 

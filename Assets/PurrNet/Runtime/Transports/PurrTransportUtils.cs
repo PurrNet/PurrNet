@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using JetBrains.Annotations;
@@ -598,90 +599,244 @@ namespace PurrNet.Transports
             return JsonUtility.FromJson<Relayers>(response);
         }
 
-        const string BEST_RELAY_KEY = "PurrNet.BestRelay.";
-        static readonly Dictionary<string, RelayServer> _bestRelays = new Dictionary<string, RelayServer>();
+        const string REGION_ORDER_KEY = "PurrNet.RegionOrder.";
+        static readonly Dictionary<string, RelayServer[]> _regionOrders = new Dictionary<string, RelayServer[]>();
+        static readonly Dictionary<string, long> _refreshed = new Dictionary<string, long>();
 
-        static bool TryRecallBestRelay(string masterServer, out RelayServer server)
+        static bool TryRecallRegions(string masterServer, out RelayServer[] servers)
         {
-            if (_bestRelays.TryGetValue(masterServer, out server))
+            if (_regionOrders.TryGetValue(masterServer, out servers))
                 return true;
 #if UNITY_EDITOR
-            var json = UnityEditor.SessionState.GetString(BEST_RELAY_KEY + masterServer, null);
+            var json = UnityEditor.SessionState.GetString(REGION_ORDER_KEY + masterServer, null);
             if (!string.IsNullOrEmpty(json))
             {
-                server = JsonUtility.FromJson<RelayServer>(json);
-                return true;
+                servers = JsonUtility.FromJson<Relayers>(json).servers;
+                if (servers != null && servers.Length > 0)
+                {
+                    _regionOrders[masterServer] = servers;
+                    return true;
+                }
             }
 #endif
             return false;
         }
 
-        static void RememberBestRelay(string masterServer, RelayServer server)
+        static void RememberRegions(string masterServer, RelayServer[] servers)
         {
-            _bestRelays[masterServer] = server;
+            _regionOrders[masterServer] = servers;
 #if UNITY_EDITOR
-            UnityEditor.SessionState.SetString(BEST_RELAY_KEY + masterServer, JsonUtility.ToJson(server));
+            UnityEditor.SessionState.SetString(REGION_ORDER_KEY + masterServer,
+                JsonUtility.ToJson(new Relayers { servers = servers }));
 #endif
         }
 
-        static void ForgetBestRelay(string masterServer)
+        static void ForgetRegions(string masterServer)
         {
-            _bestRelays.Remove(masterServer);
+            _regionOrders.Remove(masterServer);
 #if UNITY_EDITOR
-            UnityEditor.SessionState.EraseString(BEST_RELAY_KEY + masterServer);
+            UnityEditor.SessionState.EraseString(REGION_ORDER_KEY + masterServer);
 #endif
         }
 
-        static async Task RefreshBestRelay(string masterServer)
+        const double REFRESH_DELAY_SECONDS = 3;
+        const double REFRESH_INTERVAL_SECONDS = 15;
+
+        static async void RefreshRegions(string masterServer)
         {
+            // A time rather than a flag: leaving play mode ends a refresh with nothing said.
+            var now = Stopwatch.GetTimestamp();
+            if (_refreshed.TryGetValue(masterServer, out var last) &&
+                (now - last) / (double)Stopwatch.Frequency < REFRESH_INTERVAL_SECONDS)
+                return;
+            _refreshed[masterServer] = now;
+
             try
             {
-                RememberBestRelay(masterServer, await ActualGetRelayServerAsync(masterServer));
+                // A room is being opened in the remembered region meanwhile: it goes first.
+                var waited = Stopwatch.StartNew();
+                while (Application.isPlaying && waited.Elapsed.TotalSeconds < REFRESH_DELAY_SECONDS)
+                    await UnityLatestUpdate.NextUpdate();
+                await StartRegionRace(masterServer);
             }
             catch
             {
-                ForgetBestRelay(masterServer);
+                ForgetRegions(masterServer);
             }
         }
 
         public static async Task<RelayServer> GetRelayServerAsync(string masterServer, CancellationTokenSource cts)
         {
-            if (TryRecallBestRelay(masterServer, out var remembered))
+            if (TryRecallRegions(masterServer, out var remembered))
             {
-                _ = RefreshBestRelay(masterServer);
-                return remembered;
+                RefreshRegions(masterServer);
+                return remembered[0];
             }
 
-            var server = await Retry<RelayServer>(10, () => ActualGetRelayServerAsync(masterServer), cts);
-            RememberBestRelay(masterServer, server);
-            return server;
+            return await Retry<RelayServer>(10, () => ActualGetRelayServerAsync(masterServer), cts);
         }
 
+        /// <summary>The relay of the region that answers first, asked now.</summary>
         public static async Task<RelayServer> ActualGetRelayServerAsync(string masterServer)
         {
-            var measured = await MeasureRelayServersAsync(masterServer, true);
-            float minPing = float.MaxValue;
-            RelayServer result = default;
-            Exception lastError = null;
+            return (await StartRegionRace(masterServer)).order[0];
+        }
 
-            foreach (var entry in measured)
+        /// <summary>
+        /// Every region is asked once, all at the same moment, so the first to answer is the nearest: a relay keeps
+        /// no connection open after a ping, and each one takes the same few round trips. The others are heard
+        /// as they come, for the next room.
+        /// </summary>
+        sealed class RegionRace
+        {
+            // After a frame this long several answers are waiting at once and their order says nothing.
+            const float LONG_FRAME_SECONDS = 0.1f;
+
+            readonly RelayServer[] _listed;
+            readonly List<RelayServer> _answered = new List<RelayServer>();
+            readonly TaskCompletionSource<bool> _first = new TaskCompletionSource<bool>();
+            readonly Stopwatch _watch = Stopwatch.StartNew();
+            double _firstSeconds;
+            int _failed;
+
+            public Action onFinished;
+
+            public int answered => _answered.Count;
+            public bool finished => _answered.Count + _failed == _listed.Length;
+
+            /// <summary>The regions that answered, nearest first, then the others as listed.</summary>
+            public RelayServer[] order
             {
-                if (entry.error != null)
+                get
                 {
-                    lastError = entry.error;
-                    continue;
-                }
-                if (entry.milliseconds < minPing)
-                {
-                    minPing = entry.milliseconds;
-                    result = entry.server;
+                    var servers = new List<RelayServer>(_answered);
+                    foreach (var server in _listed)
+                    {
+                        if (!_answered.Exists(other => other.apiEndpoint == server.apiEndpoint))
+                            servers.Add(server);
+                    }
+                    return servers.ToArray();
                 }
             }
 
-            if (minPing == float.MaxValue)
-                throw new Exception("No relay server answered a ping.", lastError);
+            public RegionRace(RelayServer[] servers)
+            {
+                _listed = servers;
+#if UNITY_WEBGL && !UNITY_EDITOR
+                _ = HearInBrowser();
+#else
+                foreach (var server in servers)
+                    _ = Hear(server);
+#endif
+            }
 
-            return result;
+            void Answered(RelayServer server)
+            {
+                if (_answered.Count == 0) _firstSeconds = _watch.Elapsed.TotalSeconds;
+                _answered.Add(server);
+                _first.TrySetResult(true);
+                if (finished) onFinished?.Invoke();
+            }
+
+            void Failed(Exception error)
+            {
+                ++_failed;
+                if (!finished) return;
+                if (_answered.Count == 0) _first.TrySetException(new Exception("No relay server answered a ping.", error));
+                else onFinished?.Invoke();
+            }
+
+#if UNITY_WEBGL && !UNITY_EDITOR
+            async Task HearInBrowser()
+            {
+                var heard = new bool[_listed.Length];
+                try
+                {
+                    await PingInBrowserAsync(_listed, 1, (i, result) =>
+                    {
+                        heard[i] = true;
+                        if (string.IsNullOrEmpty(result.error)) Answered(_listed[i]);
+                        else Failed(new Exception(result.error));
+                    });
+                }
+                catch (Exception e)
+                {
+                    foreach (var one in heard)
+                        if (!one) Failed(e);
+                }
+            }
+#else
+            async Task Hear(RelayServer server)
+            {
+                try
+                {
+                    await ActualPing($"{server.apiEndpoint}/ping");
+                }
+                catch (Exception e)
+                {
+                    Failed(e);
+                    return;
+                }
+                Answered(server);
+            }
+#endif
+
+            public async Task FirstAnswer()
+            {
+                await _first.Task;
+                if (!Application.isPlaying || Time.unscaledDeltaTime < LONG_FRAME_SECONDS)
+                    return;
+
+                await UnityLatestUpdate.NextUpdate();
+                if (_answered.Count < 2)
+                    return;
+
+                var tied = _answered.ToArray();
+                var again = new RegionRace(tied);
+                try
+                {
+                    await again._first.Task;
+                }
+                catch
+                {
+                    return;
+                }
+                var nearest = again._answered[0];
+                _answered.RemoveAll(server => server.apiEndpoint == nearest.apiEndpoint);
+                _answered.Insert(0, nearest);
+            }
+
+            /// <summary>Waits for a second region, for as long again as the first took: where to go if that one is full.</summary>
+            public async Task SecondAnswer()
+            {
+                while (_answered.Count < 2 && !finished && _watch.Elapsed.TotalSeconds < _firstSeconds * 2)
+                    await UnityLatestUpdate.NextUpdate();
+            }
+        }
+
+        static async Task<RegionRace> StartRegionRace(string masterServer)
+        {
+            var listed = (await ActualGetRelayServersAsync(masterServer)).servers;
+            if (listed == null || listed.Length == 0)
+                throw new Exception("The master server returned no relay servers.");
+
+            // Until all have answered again, the others stand as they answered last.
+            if (TryRecallRegions(masterServer, out var before))
+            {
+                int Place(RelayServer server)
+                {
+                    var at = Array.FindIndex(before, other => other.apiEndpoint == server.apiEndpoint);
+                    return at < 0 ? before.Length : at;
+                }
+                listed = listed.OrderBy(Place).ToArray();
+            }
+
+            var race = new RegionRace(listed);
+            await race.FirstAnswer();
+            RememberRegions(masterServer, race.order);
+            if (!race.finished)
+                race.onFinished = () => RememberRegions(masterServer, race.order);
+            return race;
         }
 
         public struct RelayMeasurement
@@ -691,12 +846,7 @@ namespace PurrNet.Transports
             public Exception error;
         }
 
-        public static Task<List<RelayMeasurement>> MeasureRelayServersAsync(string masterServer)
-        {
-            return MeasureRelayServersAsync(masterServer, false);
-        }
-
-        static async Task<List<RelayMeasurement>> MeasureRelayServersAsync(string masterServer, bool nearestOnly)
+        public static async Task<List<RelayMeasurement>> MeasureRelayServersAsync(string masterServer)
         {
             if (!masterServer.EndsWith("/"))
                 masterServer += "/";
@@ -705,119 +855,100 @@ namespace PurrNet.Transports
             if (servers.servers == null || servers.servers.Length == 0)
                 throw new Exception("The master server returned no relay servers.");
 
-            return await MeasureRelayServersAsync(servers.servers, nearestOnly);
+            return await MeasureRelayServersAsync(servers.servers);
         }
 
         /// <summary>
-        /// Every region of the master server: the ones that answer first by their ping, then the others as listed.
+        /// Every region of the master server: the nearest first, then the others as they answered, then those not
+        /// heard from yet as listed. The order found last is used while a new one is found for the next room.
         /// </summary>
         internal static async Task<string[]> RegionsNearestFirst(string masterServer, CancellationTokenSource cts)
         {
-            var listed = (await Retry<Relayers>(10, () => ActualGetRelayServersAsync(masterServer), cts)).servers;
-            if (listed == null || listed.Length == 0)
-                throw new Exception("The master server returned no relay servers.");
-
-            List<RelayMeasurement> measured;
-            try
+            if (TryRecallRegions(masterServer, out var servers))
             {
-                measured = await MeasureRelayServersAsync(listed, true);
+                RefreshRegions(masterServer);
             }
-            catch (Exception)
+            else
             {
-                measured = new List<RelayMeasurement>();
+                servers = await Retry<RelayServer[]>(10, async () =>
+                {
+                    var race = await StartRegionRace(masterServer);
+                    await race.SecondAnswer();
+                    return race.order;
+                }, cts);
             }
 
-            measured.RemoveAll(entry => entry.error != null);
-            measured.Sort((a, b) => a.milliseconds.CompareTo(b.milliseconds));
-
-            var regions = new List<string>(listed.Length);
-            void Add(string region)
+            var regions = new List<string>(servers.Length);
+            foreach (var server in servers)
             {
-                if (!string.IsNullOrEmpty(region) && !regions.Contains(region)) regions.Add(region);
+                if (!string.IsNullOrEmpty(server.region) && !regions.Contains(server.region))
+                    regions.Add(server.region);
             }
-            foreach (var entry in measured) Add(entry.server.region);
-            foreach (var server in listed) Add(server.region);
             return regions.ToArray();
         }
 
-        static async Task<List<RelayMeasurement>> MeasureRelayServersAsync(RelayServer[] servers, bool nearestOnly)
+        static async Task<List<RelayMeasurement>> MeasureRelayServersAsync(RelayServer[] servers)
         {
 #if !UNITY_WEBGL || UNITY_EDITOR
             var tasks = new List<Task<RelayMeasurement>>(servers.Length);
             foreach (var server in servers)
                 tasks.Add(MeasureOneAsync(server));
-
-            if (!nearestOnly)
-                return new List<RelayMeasurement>(await Task.WhenAll(tasks));
-
-            var results = new List<RelayMeasurement>(tasks.Count);
-            Task cutoff = null;
-
-            while (tasks.Count > 0)
-            {
-                var any = Task.WhenAny(tasks);
-                if (cutoff != null && await Task.WhenAny(any, cutoff) == cutoff)
-                    break;
-
-                var finished = await any;
-                tasks.Remove(finished);
-                var entry = await finished;
-                results.Add(entry);
-
-                if (cutoff == null && entry.error == null)
-                    cutoff = Task.Delay(TimeSpan.FromMilliseconds(entry.milliseconds));
-            }
-
-            return results;
+            return new List<RelayMeasurement>(await Task.WhenAll(tasks));
 #else
-            return await MeasureInBrowserAsync(servers);
+            var results = new List<RelayMeasurement>(servers.Length);
+            foreach (var server in servers)
+                results.Add(new RelayMeasurement { server = server });
+            await PingInBrowserAsync(servers, 3, (i, result) =>
+            {
+                var entry = results[i];
+                if (string.IsNullOrEmpty(result.error)) entry.milliseconds = result.ms;
+                else entry.error = new Exception(result.error);
+                results[i] = entry;
+            });
+            return results;
 #endif
         }
 
 #if UNITY_WEBGL && !UNITY_EDITOR
-        [DllImport("__Internal")] private static extern int PurrRelayPing_Start(string urlsJson);
+        [DllImport("__Internal")] private static extern int PurrRelayPing_Start(string urlsJson, int pings);
         [DllImport("__Internal")] private static extern IntPtr PurrRelayPing_Poll(int id);
         [DllImport("__Internal")] private static extern void PurrRelayPing_Free(IntPtr ptr);
 
         [Serializable] private class BrowserPingUrls { public string[] urls; }
-        [Serializable] private class BrowserPingResult { public float ms; public string error; }
+        [Serializable] private class BrowserPingResult { public int index; public float ms; public string error; }
         [Serializable] private class BrowserPingResults { public BrowserPingResult[] results; }
 
-        private static async Task<List<RelayMeasurement>> MeasureInBrowserAsync(RelayServer[] servers)
+        // Tells of each server's ping as it is answered, and returns when all have been.
+        private static async Task PingInBrowserAsync(RelayServer[] servers, int pings, Action<int, BrowserPingResult> heard)
         {
             var urls = new string[servers.Length];
             for (var i = 0; i < servers.Length; i++)
                 urls[i] = $"{servers[i].apiEndpoint}/ping";
 
-            var id = PurrRelayPing_Start(JsonUtility.ToJson(new BrowserPingUrls { urls = urls }));
-            const float TIMEOUT_SECONDS = 15f;
-            var waited = 0f;
-            IntPtr ptr;
-            while ((ptr = PurrRelayPing_Poll(id)) == IntPtr.Zero)
+            var id = PurrRelayPing_Start(JsonUtility.ToJson(new BrowserPingUrls { urls = urls }), pings);
+            const double TIMEOUT_SECONDS = 15;
+            var waited = Stopwatch.StartNew();
+            for (var left = servers.Length; left > 0;)
             {
-                if (waited > TIMEOUT_SECONDS)
-                    throw new TimeoutException("Relay measurement did not complete in the browser.");
-                await UnityLatestUpdate.WaitSeconds(0.05f);
-                waited += 0.05f;
-            }
+                var ptr = PurrRelayPing_Poll(id);
+                if (ptr == IntPtr.Zero)
+                {
+                    if (waited.Elapsed.TotalSeconds > TIMEOUT_SECONDS)
+                        throw new TimeoutException("Relay measurement did not complete in the browser.");
+                    await UnityLatestUpdate.NextUpdate();
+                    continue;
+                }
 
-            string json;
-            try { json = Marshal.PtrToStringUTF8(ptr); }
-            finally { PurrRelayPing_Free(ptr); }
+                string json;
+                try { json = Marshal.PtrToStringUTF8(ptr); }
+                finally { PurrRelayPing_Free(ptr); }
 
-            var parsed = JsonUtility.FromJson<BrowserPingResults>(json)?.results ?? Array.Empty<BrowserPingResult>();
-            var results = new List<RelayMeasurement>(servers.Length);
-            for (var i = 0; i < servers.Length; i++)
-            {
-                var entry = new RelayMeasurement { server = servers[i] };
-                var result = i < parsed.Length ? parsed[i] : null;
-                if (result == null || !string.IsNullOrEmpty(result.error) || result.ms < 0)
-                    entry.error = new Exception(result?.error ?? "no measurement");
-                else
-                    entry.milliseconds = result.ms;
-                results.Add(entry);
+                foreach (var result in JsonUtility.FromJson<BrowserPingResults>(json).results)
+                {
+                    --left;
+                    heard(result.index, result);
+                }
             }
-            return results;
         }
 #endif
 

@@ -17,41 +17,50 @@ var PurrRelayPingLibrary = {
             });
         },
 
-        measure: function (url) {
-            return PurrRelayPing.timedFetch(url).then(function () {
-                return Promise.all([PurrRelayPing.timedFetch(url), PurrRelayPing.timedFetch(url)]);
-            }).then(function (times) {
-                return { ms: Math.min(times[0], times[1]), error: '' };
-            }).catch(function (error) {
-                return { ms: -1, error: String(error && error.message ? error.message : error) };
+        measure: function (url, pings) {
+            return PurrRelayPing.timedFetch(url).then(function (first) {
+                if (pings < 2) return first;
+                var more = [];
+                for (var i = 1; i < pings; i++) more.push(PurrRelayPing.timedFetch(url));
+                return Promise.all(more).then(function (times) { return Math.min.apply(null, times); });
             });
         },
 
-        start: function (urls) {
+        start: function (urls, pings) {
             var id = PurrRelayPing.nextId++;
-            var job = { done: false, result: null };
+            var job = { left: urls.length, answers: [] };
             PurrRelayPing.jobs[id] = job;
-            Promise.all(urls.map(PurrRelayPing.measure)).then(function (results) {
-                job.result = JSON.stringify({ results: results });
-                job.done = true;
+            urls.forEach(function (url, index) {
+                function answer(ms, error) {
+                    job.left--;
+                    job.answers.push({ index: index, ms: ms, error: error });
+                }
+                PurrRelayPing.measure(url, pings).then(function (ms) {
+                    answer(ms, '');
+                }, function (error) {
+                    answer(-1, String(error && error.message || error || 'no answer'));
+                });
             });
             return id;
         }
     },
 
     PurrRelayPing_Start__deps: ['$PurrRelayPing'].concat(PurrRelayPingUtf8Deps),
-    PurrRelayPing_Start: function (urlsJsonPtr) {
+    PurrRelayPing_Start: function (urlsJsonPtr, pings) {
         var urls;
         try { urls = JSON.parse(UTF8ToString(urlsJsonPtr)).urls || []; } catch (_) { urls = []; }
-        return PurrRelayPing.start(urls);
+        return PurrRelayPing.start(urls, pings);
     },
 
+    // The answers that came since it was last asked, or 0
     PurrRelayPing_Poll__deps: ['$PurrRelayPing', '$stringToNewUTF8'],
     PurrRelayPing_Poll: function (id) {
         var job = PurrRelayPing.jobs[id];
-        if (!job || !job.done) return 0;
-        delete PurrRelayPing.jobs[id];
-        return stringToNewUTF8(job.result);
+        if (!job || !job.answers.length) return 0;
+        var answers = job.answers;
+        job.answers = [];
+        if (!job.left) delete PurrRelayPing.jobs[id];
+        return stringToNewUTF8(JSON.stringify({ results: answers }));
     },
 
     PurrRelayPing_Free__deps: ['free'],

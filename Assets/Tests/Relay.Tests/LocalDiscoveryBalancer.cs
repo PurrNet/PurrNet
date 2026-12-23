@@ -29,8 +29,14 @@ namespace PurrNet.Relay.Tests
         /// <summary>Asked in place of the balancer behind this one whether a room exists, when set.</summary>
         public Func<string, bool> roomExists;
 
-        /// <summary>The regions listed in place of the balancer behind this one's, when set. Each answers its ping.</summary>
+        /// <summary>The regions listed in place of the balancer behind this one's, when set. Each answers its ping,
+        /// one named far- after <see cref="farMilliseconds"/> and one named away- with an error.</summary>
         public string[] regions;
+        public int farMilliseconds = 400;
+        int _pings;
+
+        /// <summary>How many pings the regions were sent.</summary>
+        public int pings => Volatile.Read(ref _pings);
 
         /// <summary>The room a host announced last.</summary>
         public string announced => Volatile.Read(ref _lastAnnounced);
@@ -53,6 +59,7 @@ namespace PurrNet.Relay.Tests
                 _announced.Clear();
             Volatile.Write(ref _lastAnnounced, null);
             Volatile.Write(ref _finds, 0);
+            Volatile.Write(ref _pings, 0);
         }
 
         public void Dispose()
@@ -113,6 +120,17 @@ namespace PurrNet.Relay.Tests
             if (listed != null && path.EndsWith("/ping"))
             {
                 bool away = path.StartsWith("/away-");
+                Interlocked.Increment(ref _pings);
+                if (path.StartsWith("/far-"))
+                {
+                    ThreadPool.QueueUserWorkItem(_ =>
+                    {
+                        Thread.Sleep(farMilliseconds);
+                        try { Reply(context, 200, "{}"); }
+                        catch { /* The caller is gone. */ }
+                    });
+                    return;
+                }
                 Reply(context, away ? 503 : 200, "{}");
                 return;
             }

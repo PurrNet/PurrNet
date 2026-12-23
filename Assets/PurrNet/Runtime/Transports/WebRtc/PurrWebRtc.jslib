@@ -202,19 +202,9 @@ var PurrRtcLibrary = {
                 if (!PurrRtc.live(session)) return;
                 await pc.setLocalDescription(offer);
                 if (!PurrRtc.live(session)) return;
-                if (pc.iceGatheringState !== 'complete') {
-                    await new Promise(function (resolve) {
-                        pc.onicegatheringstatechange = function () {
-                            if (pc.iceGatheringState === 'complete') {
-                                pc.onicegatheringstatechange = null;
-                                resolve();
-                            }
-                        };
-                        // Gathering can finish between the check and handler installation.
-                        pc.onicegatheringstatechange();
-                    });
-                }
-                if (!PurrRtc.live(session)) return;
+                // The offer goes out without this browser's addresses, so gathering them (a tenth of a second, seconds on
+                // a page's first connection) is not waited for. The relay is ICE-lite: the browser calls it, never the
+                // other way round, and it answers whoever called.
                 session.abort = typeof AbortController === 'function' ? new AbortController() : null;
                 var response = await fetch(endpoint, {
                     method: 'POST',

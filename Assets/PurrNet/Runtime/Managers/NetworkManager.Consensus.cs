@@ -191,9 +191,11 @@ namespace PurrNet
             string[] regions = null;
             try
             {
+                // Which room is told while its region is found.
+                var naming = !discover ? null : create ? relay.AnnounceLocalRoom(cancellation) : relay.FindLocalRoom(Waiting);
                 if (pickRegion) regions = await relay.ConsensusRegions(cancellation);
                 if (!Waiting()) return;
-                if (discover) found = create ? await relay.AnnounceLocalRoom(cancellation) : await relay.FindLocalRoom(Waiting);
+                if (naming != null) found = await naming;
             }
             catch (Exception e)
             {
