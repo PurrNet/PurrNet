@@ -705,9 +705,46 @@ namespace PurrNet.Transports
             if (servers.servers == null || servers.servers.Length == 0)
                 throw new Exception("The master server returned no relay servers.");
 
+            return await MeasureRelayServersAsync(servers.servers, nearestOnly);
+        }
+
+        /// <summary>
+        /// Every region of the master server: the ones that answer first by their ping, then the others as listed.
+        /// </summary>
+        internal static async Task<string[]> RegionsNearestFirst(string masterServer, CancellationTokenSource cts)
+        {
+            var listed = (await Retry<Relayers>(10, () => ActualGetRelayServersAsync(masterServer), cts)).servers;
+            if (listed == null || listed.Length == 0)
+                throw new Exception("The master server returned no relay servers.");
+
+            List<RelayMeasurement> measured;
+            try
+            {
+                measured = await MeasureRelayServersAsync(listed, true);
+            }
+            catch (Exception)
+            {
+                measured = new List<RelayMeasurement>();
+            }
+
+            measured.RemoveAll(entry => entry.error != null);
+            measured.Sort((a, b) => a.milliseconds.CompareTo(b.milliseconds));
+
+            var regions = new List<string>(listed.Length);
+            void Add(string region)
+            {
+                if (!string.IsNullOrEmpty(region) && !regions.Contains(region)) regions.Add(region);
+            }
+            foreach (var entry in measured) Add(entry.server.region);
+            foreach (var server in listed) Add(server.region);
+            return regions.ToArray();
+        }
+
+        static async Task<List<RelayMeasurement>> MeasureRelayServersAsync(RelayServer[] servers, bool nearestOnly)
+        {
 #if !UNITY_WEBGL || UNITY_EDITOR
-            var tasks = new List<Task<RelayMeasurement>>(servers.servers.Length);
-            foreach (var server in servers.servers)
+            var tasks = new List<Task<RelayMeasurement>>(servers.Length);
+            foreach (var server in servers)
                 tasks.Add(MeasureOneAsync(server));
 
             if (!nearestOnly)
@@ -733,7 +770,7 @@ namespace PurrNet.Transports
 
             return results;
 #else
-            return await MeasureInBrowserAsync(servers.servers);
+            return await MeasureInBrowserAsync(servers);
 #endif
         }
 

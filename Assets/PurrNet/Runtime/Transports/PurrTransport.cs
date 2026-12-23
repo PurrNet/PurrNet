@@ -265,18 +265,26 @@ namespace PurrNet.Transports
             }
 #endif
             var selected = create ? _region?.Trim() : null;
-            if (create && !ValidConsensusRegion(selected))
+            // Empty is Auto: the region that answers first is found as the room is created.
+            if (!string.IsNullOrEmpty(selected) && !ValidConsensusRegion(selected))
             {
-                PurrLogger.LogError("Set Region on PurrTransport to a region offering hosted consensus before StartHost.");
+                PurrLogger.LogError("Region on PurrTransport isn't a region's name. Choose one from its list, or Auto (best region).");
                 return false;
             }
             route = (url, key, selected);
             return true;
         }
 
+        internal async Task<string[]> ConsensusRegions(CancellationTokenSource cancellation)
+        {
+            var regions = Array.FindAll(await PurrTransportUtils.RegionsNearestFirst(_masterServer, cancellation), ValidConsensusRegion);
+            if (regions.Length == 0) throw new Exception("The master server returned no relay servers.");
+            return regions;
+        }
+
         static bool ValidConsensusRegion(string value)
         {
-            if (string.IsNullOrEmpty(value) || value.Length > 128) return false;
+            if (value.Length > 128) return false;
             foreach (char c in value) if (c < ' ' || c > '~') return false;
             return true;
         }

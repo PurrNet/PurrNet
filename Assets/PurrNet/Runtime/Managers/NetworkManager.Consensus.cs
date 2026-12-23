@@ -14,11 +14,13 @@ namespace PurrNet
         private int _consensusSerial;
         private bool _claimed;
         private bool _createsRoom;
-        // Local Discovery is still asking the balancer: the simulation has no room to take yet.
+        // Local Discovery or an automatic region is still asking the balancer: the simulation has no room to take yet.
         private System.Threading.CancellationTokenSource _findingRoom;
         private string _consensusRoom;
         private int _consensusPort;
         private (Uri balancer, string project, string region) _consensusRoute;
+        // The regions to ask for a new room, in order: the one chosen, or with Auto every one, nearest first.
+        private string[] _consensusRegions;
         private PlayerID? _consensusPlayer;
         private List<PlayerID> _consensusPlayers;
 
@@ -73,6 +75,19 @@ namespace PurrNet
             route = null;
             if (!BindConsensusClient(true, out request, out applied, out close)) return false;
             route = () => _consensusRoute;
+            return true;
+        }
+
+        // The same with every region to ask for a new room, for an adapter that asks the next when one has no
+        // Consensus. An adapter without this hook asks only the first.
+        [Preserve]
+        private bool BindConsensusRegions(out Func<(int serial, bool create, string room, int port)> request,
+            out Action<int, uint, ulong, ulong> applied, out Action<int, DisconnectReason> close,
+            out Func<(Uri balancer, string project, string[] regions)> route)
+        {
+            route = null;
+            if (!BindConsensusClient(true, out request, out applied, out close)) return false;
+            route = () => (_consensusRoute.balancer, _consensusRoute.project, _consensusRegions);
             return true;
         }
 
@@ -145,10 +160,12 @@ namespace PurrNet
             }
 
             _createsRoom = create;
-            _findingRoom = discover ? new System.Threading.CancellationTokenSource() : null;
+            bool pickRegion = create && route.balancer != null && string.IsNullOrEmpty(route.region);
+            _findingRoom = discover || pickRegion ? new System.Threading.CancellationTokenSource() : null;
             _consensusRoom = room;
             _consensusPort = port;
             _consensusRoute = route;
+            _consensusRegions = string.IsNullOrEmpty(route.region) ? null : new[] { route.region };
             if (unchecked(++_consensusSerial) == 0) ++_consensusSerial;
             _consensusPlayers = new List<PlayerID>(8);
             _consensusTransport = relay;
@@ -157,22 +174,26 @@ namespace PurrNet
             int serial = _consensusSerial;
             relay.SimulationState(ConnectionState.Connecting);
             if (!CurrentConsensus(serial)) return;
-            if (discover) FindConsensusRoom(serial, create);
+            if (_findingRoom != null) FindConsensusRoom(serial, create, discover, pickRegion);
             else StartCoroutine(WaitForSimulation(serial));
         }
 
         // Local Discovery: the creator says which room it is about to make, a joiner waits for the
-        // room this machine hosts now. The simulation is given the room only when that is done.
-        private async void FindConsensusRoom(int serial, bool create)
+        // room this machine hosts now. With Region on Auto the creator also finds the nearest region.
+        // The simulation is given the room only when that is done.
+        private async void FindConsensusRoom(int serial, bool create, bool discover, bool pickRegion)
         {
             var relay = _consensusTransport;
             // Stopping cancels it, so an answer that comes late is never taken for the start that followed.
             var cancellation = _findingRoom;
             bool Waiting() => !cancellation.IsCancellationRequested && CurrentConsensus(serial);
-            string found;
+            string found = _consensusRoom;
+            string[] regions = null;
             try
             {
-                found = create ? await relay.AnnounceLocalRoom(cancellation) : await relay.FindLocalRoom(Waiting);
+                if (pickRegion) regions = await relay.ConsensusRegions(cancellation);
+                if (!Waiting()) return;
+                if (discover) found = create ? await relay.AnnounceLocalRoom(cancellation) : await relay.FindLocalRoom(Waiting);
             }
             catch (Exception e)
             {
@@ -190,6 +211,11 @@ namespace PurrNet
                 return;
             }
             _consensusRoom = found;
+            if (pickRegion)
+            {
+                _consensusRegions = regions;
+                _consensusRoute.region = regions[0];
+            }
             _findingRoom = null;
             StartCoroutine(WaitForSimulation(serial));
         }
@@ -279,6 +305,7 @@ namespace PurrNet
                 _findingRoom?.Cancel();
                 _findingRoom = null;
                 _consensusRoute = default;
+                _consensusRegions = null;
                 try { relay.SimulationState(ConnectionState.Disconnected); }
                 finally
                 {

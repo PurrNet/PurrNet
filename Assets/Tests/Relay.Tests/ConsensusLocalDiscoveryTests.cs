@@ -66,6 +66,7 @@ namespace PurrNet.Relay.Tests
         public void SetUp()
         {
             _discovery.Forget();
+            _discovery.regions = null;
             _exists = false;
 
             var go = new GameObject("ConsensusLocalDiscovery");
@@ -216,6 +217,38 @@ namespace PurrNet.Relay.Tests
             Assert.AreEqual("friends", handed.room);
             Assert.AreEqual(0, _discovery.finds);
             yield return null;
+        }
+
+        [UnityTest]
+        public IEnumerator WithNoRegionTheOneThatAnswersIsFirstAndTheOthersFollow()
+        {
+            _discovery.regions = new[] { "away-a", "near", "away-b" };
+#pragma warning disable CS0618
+            _transport.region = "";
+#pragma warning restore CS0618
+            _transport.roomName = "friends";
+            _manager.StartHost();
+            Assert.AreEqual(ConnectionState.Connecting, _manager.clientState);
+            Assert.AreEqual(0, _request().serial, "the simulation was handed a room before its region was found");
+            yield return WaitUntil(() => _request().serial != 0, 10f);
+
+            Assert.AreNotEqual(0, _request().serial, "the simulation was handed no room");
+            Assert.AreEqual("friends", _request().room);
+            var every = (Func<(Uri balancer, string project, string[] regions)>)Bind("BindConsensusRegions")[3];
+            CollectionAssert.AreEqual(new[] { "near", "away-a", "away-b" }, every().regions);
+            var one = (Func<(Uri balancer, string project, string region)>)Bind("BindConsensusSeats")[3];
+            Assert.AreEqual("near", one().region, "an adapter that asks one region asks the nearest");
+            Assert.AreEqual("", _transport.region, "Region stays on Auto for the next room");
+        }
+
+        [Test]
+        public void AChosenRegionIsTheOnlyOne()
+        {
+            _transport.roomName = "friends";
+            _manager.StartHost();
+            Assert.AreNotEqual(0, _request().serial);
+            var every = (Func<(Uri balancer, string project, string[] regions)>)Bind("BindConsensusRegions")[3];
+            CollectionAssert.AreEqual(new[] { "test" }, every().regions);
         }
 
         [Test]

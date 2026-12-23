@@ -29,6 +29,9 @@ namespace PurrNet.Relay.Tests
         /// <summary>Asked in place of the balancer behind this one whether a room exists, when set.</summary>
         public Func<string, bool> roomExists;
 
+        /// <summary>The regions listed in place of the balancer behind this one's, when set. Each answers its ping.</summary>
+        public string[] regions;
+
         /// <summary>The room a host announced last.</summary>
         public string announced => Volatile.Read(ref _lastAnnounced);
 
@@ -98,6 +101,21 @@ namespace PurrNet.Relay.Tests
             if (path.StartsWith("/consensus/discovery/"))
                 path = path.Substring("/consensus".Length);
             string tag = request.Headers["tag"];
+
+            var listed = regions;
+            if (listed != null && path.EndsWith("/servers"))
+            {
+                Reply(context, 200, "{\"servers\":[" + string.Join(",", Array.ConvertAll(listed, region =>
+                    "{\"region\":\"" + region + "\",\"host\":\"127.0.0.1\",\"apiEndpoint\":\"" + url + region + "\"}")) + "]}");
+                return;
+            }
+
+            if (listed != null && path.EndsWith("/ping"))
+            {
+                bool away = path.StartsWith("/away-");
+                Reply(context, away ? 503 : 200, "{}");
+                return;
+            }
 
             if (path == "/discovery/announce")
             {

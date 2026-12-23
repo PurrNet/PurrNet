@@ -37,6 +37,8 @@ namespace PurrNet.Editor
         private static readonly GUIContent _currentRoomLabel = new("Room Name", "The room Local Discovery made up or found for this run.");
         private SerializedProperty _localDiscovery;
         private SerializedProperty _roomName;
+        private static readonly GUIContent _regionLabel = new("Region",
+            "Where a room you create runs. Joining always uses the room's own region.");
         private SerializedProperty _region;
         private SerializedProperty _host;
         private SerializedProperty _timeoutInSeconds;
@@ -130,9 +132,13 @@ namespace PurrNet.Editor
             _webRtcStunServer = serializedObject.FindProperty("_webRtcStunServer");
             _networkSimulation = serializedObject.FindProperty("_networkSimulation");
 
-            if (!EditorApplication.isPlayingOrWillChangePlaymode && _hostingMode.intValue == 0)
+            if (!EditorApplication.isPlayingOrWillChangePlaymode && hasRegions)
                 LoadRegions();
         }
+
+        // A direct local Consensus address has no balancer, so no regions to list.
+        bool hasRegions => _hostingMode.intValue == 0 ||
+            PurrTransport.ConsensusAddress(_masterServer.stringValue, out _, out bool routed) && routed;
 
         bool _loadingRegions;
 
@@ -150,7 +156,7 @@ namespace PurrNet.Editor
                 var server = _masterServer.stringValue;
                 var servers = await PurrTransportUtils.ActualGetRelayServersAsync(server);
 
-                if (!this || _hostingMode.intValue != 0 || _masterServer.stringValue != server || servers.servers == null)
+                if (!this || !hasRegions || _masterServer.stringValue != server || servers.servers == null)
                     return;
 
                 _hosts = new string[servers.servers.Length];
@@ -196,7 +202,7 @@ namespace PurrNet.Editor
 
                 var balancer = _masterServer.stringValue;
                 var server = await PurrTransportUtils.ActualGetRelayServerAsync(balancer);
-                if (!this || _hostingMode.intValue != 0 || _masterServer.stringValue != balancer) return;
+                if (!this || !hasRegions || _masterServer.stringValue != balancer) return;
 
                 _region.stringValue = server.region;
                 _host.stringValue = server.host;
@@ -228,10 +234,78 @@ namespace PurrNet.Editor
                 if (EditorGUI.EndChangeCheck())
                 {
                     _regions = _hosts = Array.Empty<string>();
-                    if (_hostingMode.intValue == 0)
-                        _lastMasterServerUpdate = Time.realtimeSinceStartup;
+                    _lastMasterServerUpdate = hasRegions ? Time.realtimeSinceStartup : 0;
                 }
             }
+        }
+
+        private void DrawRegion(bool consensus)
+        {
+            if (!_loadingRegions && _lastMasterServerUpdate != 0 && Time.realtimeSinceStartup - _lastMasterServerUpdate > 1)
+            {
+                LoadRegions();
+                _lastMasterServerUpdate = 0;
+            }
+
+            bool oldEnabled = GUI.enabled;
+            if (_lookingForBestRegion || _loadingRegions || _lastMasterServerUpdate != 0)
+                GUI.enabled = false;
+
+            EditorGUILayout.BeginHorizontal();
+
+            if (_regions.Length == 0)
+            {
+                bool enabled = GUI.enabled;
+                // Player Hosted needs the region's host from the list too. Consensus needs only the name.
+                GUI.enabled = enabled && consensus;
+                EditorGUILayout.PropertyField(_region, _regionLabel);
+                GUI.enabled = enabled;
+            }
+            else
+            {
+                // Player Hosted picks the best region when hosting starts if it has no host, Consensus if it has no region.
+                var auto = string.IsNullOrEmpty(consensus ? _region.stringValue : _host.stringValue);
+                int region = auto ? -1 : RegionId(_region.stringValue);
+                var choices = new string[_regions.Length + 1];
+                choices[0] = "Auto (best region)";
+                Array.Copy(_regions, 0, choices, 1, _regions.Length);
+                var shown = auto ? 0 : region < 0 ? -1 : region + 1;
+                var picked = EditorGUILayout.Popup(_regionLabel, shown, choices);
+
+                // A known region whose stored host drifted (older serialization, or a
+                // relay that moved) gets its host refreshed without changing region.
+                if (!consensus && region >= 0 && picked == shown && _host.stringValue != _hosts[region])
+                    _host.stringValue = _hosts[region];
+
+                // Only an explicit pick changes the region; an unknown current value
+                // shows as an empty popup instead of being replaced by the first entry.
+                if (picked != shown && picked == 0)
+                {
+                    _region.stringValue = string.Empty;
+                    _host.stringValue = string.Empty;
+                }
+                else if (picked != shown && picked > 0 && picked <= _regions.Length)
+                {
+                    _region.stringValue = _regions[picked - 1];
+                    _host.stringValue = _hosts[picked - 1];
+                }
+            }
+
+            var refresh = EditorGUIUtility.IconContent("Refresh");
+            refresh.tooltip = "Reload the region list from the master server.";
+            if (GUILayout.Button(refresh, _iconButton ??= new GUIStyle(GUI.skin.button) { padding = new RectOffset(2, 2, 1, 1) },
+                    GUILayout.Width(28), GUILayout.Height(EditorGUIUtility.singleLineHeight)))
+                LoadRegions();
+            if (GUILayout.Button("Find Best Region", GUILayout.ExpandWidth(false)))
+                FindBestRegion();
+
+            GUI.enabled = oldEnabled;
+
+            EditorGUILayout.EndHorizontal();
+
+            if (_regions.Length != 0 && !string.IsNullOrEmpty(_region.stringValue) && RegionId(_region.stringValue) < 0 &&
+                (consensus || !string.IsNullOrEmpty(_host.stringValue)))
+                EditorGUILayout.HelpBox($"The Master Server has no region \"{_region.stringValue}\". Choose one from the list.", MessageType.Warning);
         }
 
         public override void OnInspectorGUI()
@@ -244,7 +318,7 @@ namespace PurrNet.Editor
             var wasConsensus = _hostingMode.intValue != 0;
             using (new EditorGUI.DisabledScope(EditorApplication.isPlayingOrWillChangePlaymode))
                 EditorGUILayout.PropertyField(_hostingMode);
-            if (wasConsensus && _hostingMode.intValue == 0) LoadRegions();
+            if (wasConsensus != (_hostingMode.intValue != 0) && _regions.Length == 0 && hasRegions) LoadRegions();
 #else
             if (_hostingMode.intValue != 0)
             {
@@ -278,12 +352,11 @@ namespace PurrNet.Editor
 #if PURRNET_CHEETAH || PURRNET_SIMULATION
             if (_hostingMode.intValue != 0)
             {
-                _lastMasterServerUpdate = 0;
                 if (!PurrTransport.ConsensusAddress(_masterServer.stringValue, out _, out bool routed))
                     EditorGUILayout.HelpBox(PurrTransport.ConsensusEndpoint, MessageType.Error);
                 else if (routed)
                 {
-                    EditorGUILayout.PropertyField(_region, new GUIContent("Region", "Required when creating a room. Ignored when joining."));
+                    DrawRegion(true);
                     PurrTransportProjectSetup.Draw(transport);
                     DrawReplay(transport);
                 }
@@ -295,66 +368,7 @@ namespace PurrNet.Editor
             }
 #endif
 
-            if (!_loadingRegions && _lastMasterServerUpdate != 0 && Time.realtimeSinceStartup - _lastMasterServerUpdate > 1)
-            {
-                LoadRegions();
-                _lastMasterServerUpdate = 0;
-            }
-
-            bool oldEnabled = GUI.enabled;
-            if (_lookingForBestRegion || _loadingRegions || _lastMasterServerUpdate != 0)
-                GUI.enabled = false;
-
-            EditorGUILayout.BeginHorizontal();
-
-            if (_regions.Length == 0)
-            {
-                bool enabled = GUI.enabled;
-                GUI.enabled = false;
-                EditorGUILayout.PropertyField(_region);
-                GUI.enabled = enabled;
-            }
-            else
-            {
-                // No host means the relay picks the best region when hosting starts.
-                var auto = string.IsNullOrEmpty(_host.stringValue);
-                int region = auto ? -1 : RegionId(transport.region);
-                var choices = new string[_regions.Length + 1];
-                choices[0] = "Auto (best region)";
-                Array.Copy(_regions, 0, choices, 1, _regions.Length);
-                var shown = auto ? 0 : region < 0 ? -1 : region + 1;
-                var picked = EditorGUILayout.Popup("Region", shown, choices);
-
-                // A known region whose stored host drifted (older serialization, or a
-                // relay that moved) gets its host refreshed without changing region.
-                if (region >= 0 && picked == shown && _host.stringValue != _hosts[region])
-                    _host.stringValue = _hosts[region];
-
-                // Only an explicit pick changes the region; an unknown current value
-                // shows as an empty popup instead of being replaced by the first entry.
-                if (picked != shown && picked == 0)
-                {
-                    _region.stringValue = string.Empty;
-                    _host.stringValue = string.Empty;
-                }
-                else if (picked != shown && picked > 0 && picked <= _regions.Length)
-                {
-                    _region.stringValue = _regions[picked - 1];
-                    _host.stringValue = _hosts[picked - 1];
-                }
-            }
-
-            var refresh = EditorGUIUtility.IconContent("Refresh");
-            refresh.tooltip = "Reload the region list from the master server.";
-            if (GUILayout.Button(refresh, _iconButton ??= new GUIStyle(GUI.skin.button) { padding = new RectOffset(2, 2, 1, 1) },
-                    GUILayout.Width(28), GUILayout.Height(EditorGUIUtility.singleLineHeight)))
-                LoadRegions();
-            if (GUILayout.Button("Find Best Region", GUILayout.ExpandWidth(false)))
-                FindBestRegion();
-
-            GUI.enabled = oldEnabled;
-
-            EditorGUILayout.EndHorizontal();
+            DrawRegion(false);
 
             if (!string.IsNullOrEmpty(_host.stringValue))
             {
