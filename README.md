@@ -28,6 +28,8 @@
 
 PurrNet is a **free, open-source multiplayer networking library for Unity** under the [MIT license](LICENSE). Ship commercial games without license fees, per-player charges or revenue sharing.
 
+This repository is **PurrNet Lion**, the library long known simply as PurrNet. It syncs Unity game objects between players. If your game needs its whole match predicted and rolled back, or runs in Godot, Unreal Engine or Three.js, use [PurrNet Cheetah](https://github.com/PurrNet/Cheetah). [Cheetah and Lion](https://purrnet.dev/docs/cheetah?intro=1#cheetah-and-lion) compares the two.
+
 [PurrRelay, PurrVoice and PurrBackend](https://purrnet.dev/free) are free in development and production. There’s no cap on your player base and no subscription or usage fees.
 
 You write Unity code. PurrNet makes it multiplayer.
@@ -67,7 +69,7 @@ Coming from another solution? We have [migration guides](https://purrnet.dev/doc
 
 ## Why PurrNet
 
-[![IMAGE ALT TEXT HERE](https://img.youtube.com/vi/JJZY9cI2VqE/0.jpg)](https://www.youtube.com/watch?v=JJZY9cI2VqE)
+[![Video: PurrNet features overview](https://img.youtube.com/vi/JJZY9cI2VqE/0.jpg)](https://www.youtube.com/watch?v=JJZY9cI2VqE)
 
 |                              |                                                                                                          |
 | ---------------------------- | -------------------------------------------------------------------------------------------------------- |
@@ -94,16 +96,17 @@ Coming from another solution? We have [migration guides](https://purrnet.dev/doc
 - [PurrTransport](https://purrnet.dev/docs/systems-and-modules/transports/purr-transport) supports PurrRelay, self-hosted relays and optional direct peer-to-peer connections. Link a free project in the **Player Builds** profile for unlimited production relay traffic. Unlinked profiles use the shared test relay.
 - Composite (allows multiple transports at once)
 
-#### Consensus preview for PurrNet Cheetah
+#### Consensus rooms for PurrNet Cheetah
 
 With Cheetah installed, a new PurrTransport defaults to **Hosting Mode → Consensus**.
 Existing scenes and prefabs keep their selection. Without Cheetah, new transports
 default to **Player Hosted**.
 
-Consensus requires a compatible game build and a separate consensus relay.
-The default **PurrLay URL** points to `http://127.0.0.1:8080/` on your machine.
-Hosted access is restricted during the pilot. For the shared relay or a game
-that uses server RPCs, select **Player Hosted**.
+Consensus rooms run on PurrNet's hosted relay. Link a free project under
+**Tools > PurrNet > PurrServices** before you make a build. Everyone in a room needs the same game build.
+If your game uses server RPCs, select **Player Hosted**. The
+[Consensus guide](https://purrnet.dev/docs/cheetah/multiplayer/consensus#with-lions-networkmanager)
+has the full setup.
 
 In Consensus, `StartHost()` starts the clock immediately and the creator plays
 as a client. Other players use `StartClient()` to join or reclaim their seat
