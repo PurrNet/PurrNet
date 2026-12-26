@@ -1,3 +1,10 @@
+# [1.28.0-beta.12](https://github.com/PurrNet/PurrNet/compare/v1.28.0-beta.11...v1.28.0-beta.12) (2026-12-26)
+
+
+### Bug Fixes
+
+* PurrNet compiles on Unity 7 without the UI Toolkit controls module ([58ad8ba](https://github.com/PurrNet/PurrNet/commit/58ad8ba86b4fc260b607c715e6ec0e48eb105209))
+
 # [1.28.0-beta.11](https://github.com/PurrNet/PurrNet/compare/v1.28.0-beta.10...v1.28.0-beta.11) (2026-12-26)
 
 
