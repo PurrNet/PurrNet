@@ -382,8 +382,10 @@ namespace PurrNet
         [SerializeField] private List<T> _values = new List<T>();
         [SerializeField] private List<string> _stringValues = new List<string>();
 
+#pragma warning disable SYSLIB0050 // Type.IsSerializable matches what Unity can serialize; no replacement exists
         private static readonly bool _isValueSerializable =
             typeof(T).IsSerializable || typeof(UnityEngine.Object).IsAssignableFrom(typeof(T));
+#pragma warning restore SYSLIB0050
 
         private void EnsureLists()
         {

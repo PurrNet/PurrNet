@@ -1,6 +1,6 @@
 using System.Collections.Generic;
 using System.IO;
-using System.Net;
+using System.Net.Http;
 using Newtonsoft.Json.Linq;
 using PurrNet.Logging;
 using UnityEditor;
@@ -336,9 +336,9 @@ namespace PurrNet.Editor
             string parsedName = addon.name.Replace(" ", "").ToLower();
             string tempPath = Path.Combine(Path.GetTempPath(), parsedName + ".unitypackage");
 
-            using (WebClient client = new WebClient())
+            using (var client = new HttpClient { Timeout = System.Threading.Timeout.InfiniteTimeSpan })
             {
-                client.DownloadFile(addon.projectUrl, tempPath);
+                File.WriteAllBytes(tempPath, client.GetByteArrayAsync(addon.projectUrl).GetAwaiter().GetResult());
             }
 
             if (File.Exists(tempPath))

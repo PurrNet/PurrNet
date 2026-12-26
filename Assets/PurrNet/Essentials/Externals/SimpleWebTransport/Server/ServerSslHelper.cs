@@ -32,7 +32,11 @@ namespace JamesFrowen.SimpleWeb
         {
             config = sslConfig;
             if (config.enabled)
+#if UNITY_7000_0_OR_NEWER
+                certificate = X509CertificateLoader.LoadPkcs12FromFile(config.certPath, config.certPassword);
+#else
                 certificate = new X509Certificate2(config.certPath, config.certPassword);
+#endif
         }
 
         internal bool TryCreateStream(Connection conn)

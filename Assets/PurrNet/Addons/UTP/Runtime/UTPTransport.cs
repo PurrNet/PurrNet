@@ -533,13 +533,6 @@ namespace PurrNet.UTP
             RaiseDataSent(default, data, false);
         }
 
-            private void LogTransportTrace(string message)
-            {
-        #if UNITY_EDITOR || DEVELOPMENT_BUILD
-                PurrLogger.Log($"[TransportTrace][UTPTransport] {message}");
-        #endif
-            }
-
         /// <summary>
         /// Closes a specific client connection from the server side.
         /// </summary>

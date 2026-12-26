@@ -149,6 +149,9 @@ namespace PurrNet
 
         static readonly HashSet<string> _warnedUnresolvedPrefabs = new();
 
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetWarnedUnresolvedPrefabs() => _warnedUnresolvedPrefabs.Clear();
+
         static bool ContainsPrefabName(IEnumerable<PrefabData> prefabs, string prefabName)
         {
             foreach (var data in prefabs)

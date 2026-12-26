@@ -67,7 +67,7 @@ namespace PurrNet.Editor
                     foreach (var attribute in CustomAttributeData.GetCustomAttributes(member))
                         if (IsInspectorAttribute(attribute.AttributeType, editorAttributes))
                             return true;
-                    if (member is FieldInfo field && !field.IsStatic && !field.IsNotSerialized &&
+                    if (member is FieldInfo field && !field.IsStatic && !field.IsDefined(typeof(NonSerializedAttribute), false) &&
                         (field.IsPublic || field.IsDefined(typeof(SerializeField), false) ||
                          field.IsDefined(typeof(SerializeReference), false)) &&
                         HasAttributes(field.FieldType, visited, false, editorAttributes))

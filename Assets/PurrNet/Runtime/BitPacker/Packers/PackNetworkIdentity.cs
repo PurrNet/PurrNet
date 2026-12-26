@@ -182,6 +182,9 @@ namespace PurrNet
 
         static readonly HashSet<ObjectId> _warnedUnresolvable = new();
 
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetWarnedUnresolvable() => _warnedUnresolvable.Clear();
+
         static void WarnUnresolvable(Transform trs)
         {
             if (!_warnedUnresolvable.Add(PurrObjectId.Of(trs)))

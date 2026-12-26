@@ -51,7 +51,6 @@ namespace PurrNet.DeltaPackerAnalysis.Editor
             public string FileDate;
         }
 
-        [Serializable]
         private struct TypeEntry
         {
             public Type Type;

@@ -1,6 +1,5 @@
 using System;
 using System.IO;
-using System.Runtime.Serialization;
 
 namespace JamesFrowen.SimpleWeb
 {
@@ -126,10 +125,6 @@ namespace JamesFrowen.SimpleWeb
     public class ReadHelperException : Exception
     {
         public ReadHelperException(string message) : base(message)
-        {
-        }
-
-        protected ReadHelperException(SerializationInfo info, StreamingContext context) : base(info, context)
         {
         }
     }

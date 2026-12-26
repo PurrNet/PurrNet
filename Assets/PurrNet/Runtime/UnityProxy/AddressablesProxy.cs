@@ -193,6 +193,9 @@ namespace PurrNet
 
         private static readonly Dictionary<AsyncOperationHandle<GameObject>, object> _pendingKeys = new();
 
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetPendingKeys() => _pendingKeys.Clear();
+
         private static void RegisterAutoSpawn(AsyncOperationHandle<GameObject> handle, object key)
         {
             _pendingKeys[handle] = key;

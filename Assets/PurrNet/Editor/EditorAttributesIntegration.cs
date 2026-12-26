@@ -48,7 +48,7 @@ namespace PurrNet.Editor
                         if (attribute.AttributeType.Namespace == "EditorAttributes")
                             return true;
 
-                    if (member is FieldInfo field && !field.IsStatic && !field.IsNotSerialized &&
+                    if (member is FieldInfo field && !field.IsStatic && !field.IsDefined(typeof(NonSerializedAttribute), false) &&
                         (field.IsPublic || field.IsDefined(typeof(UnityEngine.SerializeField), false) ||
                          field.IsDefined(typeof(UnityEngine.SerializeReference), false)) &&
                         HasAttributes(field.FieldType, visited))

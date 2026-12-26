@@ -4719,6 +4719,10 @@ namespace PurrNet.Modules
         }
 
         private static readonly HashSet<int> _reportedAsyncShapeMismatches = new();
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetReportedAsyncShapeMismatches() => _reportedAsyncShapeMismatches.Clear();
+
         private static readonly Dictionary<GameObject, List<AsyncNetworkShapeEntry>> _cachedPrefabAsyncShapes = new();
 
         private static readonly List<AsyncNetworkShapeEntry> _emptyAsyncShape = new();

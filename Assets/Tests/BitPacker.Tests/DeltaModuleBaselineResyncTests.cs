@@ -663,6 +663,24 @@ public class DeltaModuleBaselineResyncTests
     }
 
     [Test]
+    public void RejectLastRead_NewSessionWithSameIds_StillRequestsResync()
+    {
+        for (int session = 0; session < 2; session++)
+        {
+            var sender = new DeltaModule(null, null);
+            var receiver = new DeltaModule(null, null);
+            var key = new ReliableTestKey { value = 9004 };
+            using (var packet = WriteReliable(sender, Player(2), key, "corrupt state"))
+                ReadReliable<string>(receiver, packet, key);
+
+            receiver.sentBaselineMissingForTests.Clear();
+            Assert.That(DeltaModule.RejectLastRead<string>(), Is.True);
+            Assert.That(receiver.sentBaselineMissingForTests, Is.EqualTo(new[] { 1u }),
+                $"Session {session} must not be skipped because an earlier session rejected the same ids");
+        }
+    }
+
+    [Test]
     public void RejectRead_InFlightAckForWipedBaseline_DoesNotReviveIt()
     {
         var wire = new Wire<string>();

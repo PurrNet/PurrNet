@@ -35,6 +35,7 @@ namespace PurrNet.Modules
         private readonly Dictionary<PlayerID, Dictionary<KeyHash, ClientDeltaTracker>> _sendingTrackers;
 
         private readonly List<DeltaAcknowledgeBatch> _acknowledgements = new ();
+        private readonly Dictionary<Type, (uint keyHash, uint baselineId, uint valueId)> _lastRejectedReads = new ();
 
         private PlayerID _cachedWritePlayer;
         private Dictionary<KeyHash, ClientDeltaTracker> _cachedWriteDict;
@@ -883,9 +884,6 @@ namespace PurrNet.Modules
             public static uint valueId;
             public static bool reliable;
             public static int frame;
-            public static uint rejectedKeyHash;
-            public static uint rejectedBaselineId;
-            public static uint rejectedValueId;
 
             public static void Clear(DeltaModule owner)
             {
@@ -919,14 +917,11 @@ namespace PurrNet.Modules
 
             LastRead<T>.module = null;
 
-            if (LastRead<T>.rejectedKeyHash == LastRead<T>.keyHash &&
-                LastRead<T>.rejectedBaselineId == LastRead<T>.baselineId &&
-                LastRead<T>.rejectedValueId == LastRead<T>.valueId)
+            var read = (LastRead<T>.keyHash, LastRead<T>.baselineId, LastRead<T>.valueId);
+            if (owner._lastRejectedReads.TryGetValue(typeof(T), out var rejected) && rejected == read)
                 return true;
 
-            LastRead<T>.rejectedKeyHash = LastRead<T>.keyHash;
-            LastRead<T>.rejectedBaselineId = LastRead<T>.baselineId;
-            LastRead<T>.rejectedValueId = LastRead<T>.valueId;
+            owner._lastRejectedReads[typeof(T)] = read;
 
             if (LastRead<T>.reliable)
                 owner.RejectReliableRead<T>(LastRead<T>.sender, LastRead<T>.keyHash, LastRead<T>.baselineId, LastRead<T>.valueId);

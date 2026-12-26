@@ -10,7 +10,9 @@ using UnityEngine.SceneManagement;
 
 namespace PurrNet.Editor
 {
+#pragma warning disable CS0618 // IProcessSceneWithReport: its replacement only exists on Unity 7
     public class PurrNetSceneProcessor : IProcessSceneWithReport, IPreprocessBuildWithReport
+#pragma warning restore CS0618
     {
         public int callbackOrder => 0;
 
