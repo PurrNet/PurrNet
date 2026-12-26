@@ -1,3 +1,10 @@
+# [1.28.0-beta.11](https://github.com/PurrNet/PurrNet/compare/v1.28.0-beta.10...v1.28.0-beta.11) (2026-12-26)
+
+
+### Bug Fixes
+
+* clear the warnings PurrNet gives on Unity 7 ([836c1db](https://github.com/PurrNet/PurrNet/commit/836c1dbf9fbe40418229d84f7770533a39a0913e))
+
 # [1.28.0-beta.10](https://github.com/PurrNet/PurrNet/compare/v1.28.0-beta.9...v1.28.0-beta.10) (2026-12-23)
 
 
