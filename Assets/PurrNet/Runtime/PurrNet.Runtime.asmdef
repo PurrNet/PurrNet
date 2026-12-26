@@ -162,6 +162,11 @@
             "name": "com.unity.modules.imgui",
             "expression": "",
             "define": "PURRNET_IMGUI"
+        },
+        {
+            "name": "com.unity.modules.uielementscontrols",
+            "expression": "",
+            "define": "PURRNET_UITK_CONTROLS"
         }
     ],
     "noEngineReferences": false

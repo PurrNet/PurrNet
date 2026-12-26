@@ -26,6 +26,7 @@ namespace PurrNet.Utils
         private const float IconWidth = 20f;
         private static GUIContent iconContent;
 
+#if !UNITY_7000_0_OR_NEWER || PURRNET_UITK_CONTROLS
         public override VisualElement CreatePropertyGUI(SerializedProperty property)
         {
             var row = new VisualElement();
@@ -43,6 +44,7 @@ namespace PurrNet.Utils
             row.Add(field);
             return row;
         }
+#endif
 
         public override void OnGUI(Rect position, SerializedProperty property, GUIContent label)
         {

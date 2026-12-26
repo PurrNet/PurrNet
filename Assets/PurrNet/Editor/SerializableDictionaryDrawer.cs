@@ -15,6 +15,7 @@ namespace PurrNet.Editor
         private const float ColumnHeaderHeight = 18f;
         private bool _foldout = true;
 
+#if !UNITY_7000_0_OR_NEWER || PURRNET_UITK_CONTROLS
         public override VisualElement CreatePropertyGUI(SerializedProperty property)
         {
             var foldout = new Foldout { text = property.displayName, value = _foldout };
@@ -78,6 +79,7 @@ namespace PurrNet.Editor
             rows.schedule.Execute(RefreshRows).Every(100);
             return foldout;
         }
+#endif
 
         public override float GetPropertyHeight(SerializedProperty property, GUIContent label)
         {

@@ -12,6 +12,7 @@ namespace PurrNet.Editor
     {
         private static readonly Dictionary<string, bool> _valueFoldoutStates = new();
 
+#if !UNITY_7000_0_OR_NEWER || PURRNET_UITK_CONTROLS
         public override VisualElement CreatePropertyGUI(SerializedProperty property)
         {
             var foldout = new Foldout { text = property.displayName, value = property.isExpanded };
@@ -86,6 +87,7 @@ namespace PurrNet.Editor
 
             return foldout;
         }
+#endif
 
         public override void OnGUI(Rect position, SerializedProperty property, GUIContent label)
         {

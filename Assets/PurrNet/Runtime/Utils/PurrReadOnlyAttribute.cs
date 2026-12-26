@@ -15,6 +15,7 @@ namespace PurrNet.Utils
     [CustomPropertyDrawer(typeof(SyncTimer))]
     public class SyncTimerDrawer : PropertyDrawer
     {
+#if !UNITY_7000_0_OR_NEWER || PURRNET_UITK_CONTROLS
         public override VisualElement CreatePropertyGUI(SerializedProperty property)
         {
             var label = new Label();
@@ -28,6 +29,7 @@ namespace PurrNet.Utils
             label.schedule.Execute(Refresh).Every(100);
             return label;
         }
+#endif
 
         public override void OnGUI(Rect position, SerializedProperty property, GUIContent label)
         {

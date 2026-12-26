@@ -70,6 +70,11 @@
             "name": "com.unity.addressables",
             "expression": "",
             "define": "ADDRESSABLES_PURRNET_SUPPORT"
+        },
+        {
+            "name": "com.unity.modules.uielementscontrols",
+            "expression": "",
+            "define": "PURRNET_UITK_CONTROLS"
         }
     ],
     "noEngineReferences": false

@@ -8,6 +8,7 @@ namespace PurrNet.Editor
     [CustomPropertyDrawer(typeof(Reference<>))]
     public class ReferenceDrawer : PropertyDrawer
     {
+#if !UNITY_7000_0_OR_NEWER || PURRNET_UITK_CONTROLS
         public override VisualElement CreatePropertyGUI(SerializedProperty property)
         {
             var row = new VisualElement();
@@ -23,6 +24,7 @@ namespace PurrNet.Editor
             row.Add(icon);
             return row;
         }
+#endif
 
         public override void OnGUI(Rect position, SerializedProperty property, GUIContent label)
         {
