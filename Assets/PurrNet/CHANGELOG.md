@@ -1,3 +1,10 @@
+# [1.28.0-beta.13](https://github.com/PurrNet/PurrNet/compare/v1.28.0-beta.12...v1.28.0-beta.13) (2026-12-28)
+
+
+### Bug Fixes
+
+* a UDP client no longer times out after one long frame (Editor pause, Alt-Tab) ([a12cb18](https://github.com/PurrNet/PurrNet/commit/a12cb180f1f330874c5bc121562c5ab46f2befb8))
+
 # [1.28.0-beta.12](https://github.com/PurrNet/PurrNet/compare/v1.28.0-beta.11...v1.28.0-beta.12) (2026-12-26)
 
 
