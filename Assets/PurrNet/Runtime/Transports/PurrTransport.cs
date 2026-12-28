@@ -2588,7 +2588,7 @@ namespace PurrNet.Transports
         {
             if (_isUsingUDP)
             {
-                var dInMs = delta * 1000f;
+                var dInMs = _timeoutInSeconds > 0f ? Mathf.Min(delta * 1000f, _timeoutInSeconds * 500f) : delta * 1000f;
 
                 if (_udpClient is { IsRunning: true })
                     _udpClient.ManualUpdate(dInMs);

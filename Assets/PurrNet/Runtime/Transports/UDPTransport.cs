@@ -408,7 +408,7 @@ namespace PurrNet.Transports
 
         public void SendMessages(float delta)
         {
-            var dInMs = delta * 1000f;
+            var dInMs = _timeoutInSeconds > 0f ? Mathf.Min(delta * 1000f, _timeoutInSeconds * 500f) : delta * 1000f;
 
             if (_server.IsRunning)
             {
