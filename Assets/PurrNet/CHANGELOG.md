@@ -1,3 +1,10 @@
+# [1.28.0-beta.16](https://github.com/PurrNet/PurrNet/compare/v1.28.0-beta.15...v1.28.0-beta.16) (2026-12-29)
+
+
+### Bug Fixes
+
+* going online before addressable prefabs finish preloading no longer loses them ([aedfe8e](https://github.com/PurrNet/PurrNet/commit/aedfe8e2c56c4444d653902f19a8b2291af3d988))
+
 # [1.28.0-beta.15](https://github.com/PurrNet/PurrNet/compare/v1.28.0-beta.14...v1.28.0-beta.15) (2026-12-29)
 
 
