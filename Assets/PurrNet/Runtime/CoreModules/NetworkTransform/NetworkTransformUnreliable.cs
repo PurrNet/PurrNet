@@ -142,6 +142,8 @@ namespace PurrNet.Modules
         public NetworkTransform transform;
         // Send-side only: the transform's registration count when this entry was written.
         public uint life;
+        // Patch entry encoded against another baseline than the shared one.
+        public bool own;
     }
 
     internal sealed class NTSharedEntries : List<NTUnreliableEntry>
@@ -195,6 +197,8 @@ namespace PurrNet.Modules
         // floorTick may establish a new one, so a late ack cannot resurrect the dropped state.
         public bool hasFloor;
         public ushort floorTick;
+        // Adopted from an own patch entry: same state as the shared copy, other velocity.
+        public bool own;
     }
 
     internal enum NTWriteResult
@@ -321,6 +325,7 @@ namespace PurrNet.Modules
             System.Array.Resize(ref ackCompleted, size);
             System.Array.Resize(ref adaptiveByIndex, size);
             System.Array.Resize(ref overrideByIndex, size);
+            System.Array.Resize(ref ownTicks, size);
             if (prevBaselines != null)
                 System.Array.Resize(ref prevBaselines, size);
         }
@@ -329,6 +334,8 @@ namespace PurrNet.Modules
         // shared stream's (it missed one of its baselines, or just started observing it).
         public bool[] overrideByIndex = new bool[0];
         public readonly List<int> overrides = new();
+        // The last tick each transform was sent as an own patch entry.
+        public ushort[] ownTicks = new ushort[0];
 
         public bool IsOverridden(int index) => index >= 0 && index < overrideByIndex.Length && overrideByIndex[index];
 
@@ -421,12 +428,16 @@ namespace PurrNet.Modules
 
     internal struct NTUnknownEntry
     {
+        public NetworkID nid;
         public ushort tick;
         public byte gen;
         public long order;
         public bool absolute;
         public int dist;
         public int start;
+        public bool patch;
+        public bool own;
+        public bool ownBase;
     }
 
     internal sealed class NTUnknownWait
@@ -434,6 +445,7 @@ namespace PurrNet.Modules
         // The latest entries, bodies appended in arrival order, replayed once the transform spawns.
         public readonly List<NTUnknownEntry> entries = new();
         public BitPacker body;
+        public int bodyBits;
         // Arrived since the last flush (spawns are created after it), and flushes without news.
         public bool fresh;
         public int idle;
@@ -447,7 +459,7 @@ namespace PurrNet.Modules
         public uint order;
         public ushort seq;
         public ushort tick;
-        public bool repaired;
+        public byte repairs;
         // A peer's own copy of shared entries: its bytes, kept to resend the packet once if lost.
         public byte[] bytes;
         public int length;
@@ -463,21 +475,28 @@ namespace PurrNet.Modules
         private readonly NetworkTransformVelocity[] _velocities = new NetworkTransformVelocity[NTUnreliable.MAX_BASELINE_AGE];
         private readonly byte[] _gens = new byte[NTUnreliable.MAX_BASELINE_AGE];
         private readonly bool[] _patched = new bool[NTUnreliable.MAX_BASELINE_AGE];
+        private readonly bool[] _own = new bool[NTUnreliable.MAX_BASELINE_AGE];
 
         // The sender adopts a patch entry over the shared packet's copy of the same tick.
-        public void Store(ushort tick, in NetworkTransformState state, in NetworkTransformVelocity velocity, byte gen,
-            bool patched = false)
+        public void Store(in NTUnreliableEntry entry, bool patched)
         {
-            int i = tick % NTUnreliable.MAX_BASELINE_AGE;
-            if (!patched && IsPatched(tick))
+            int i = entry.tick % NTUnreliable.MAX_BASELINE_AGE;
+            if (!patched && IsPatched(entry.tick))
                 return;
 
-            _ticks[i] = tick;
+            _ticks[i] = entry.tick;
             _valid[i] = true;
-            _states[i] = state;
-            _velocities[i] = velocity;
-            _gens[i] = gen;
+            _states[i] = entry.state;
+            _velocities[i] = entry.velocity;
+            _gens[i] = entry.gen;
             _patched[i] = patched;
+            _own[i] = entry.own;
+        }
+
+        public bool IsOwn(ushort tick)
+        {
+            int i = tick % NTUnreliable.MAX_BASELINE_AGE;
+            return _valid[i] && _own[i] && _ticks[i] == tick;
         }
 
         public bool IsPatched(ushort tick)
@@ -494,10 +513,10 @@ namespace PurrNet.Modules
         }
 
         public bool TryGet(ushort tick, out NetworkTransformState state, out NetworkTransformVelocity velocity,
-            out byte gen)
+            out byte gen, bool own = false)
         {
             int i = tick % NTUnreliable.MAX_BASELINE_AGE;
-            if (!_valid[i] || _ticks[i] != tick)
+            if (!_valid[i] || _ticks[i] != tick || _own[i] != own)
             {
                 state = default;
                 velocity = default;

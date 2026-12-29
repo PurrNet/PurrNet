@@ -328,6 +328,50 @@ public class NetworkTransformProtocolTests
     }
 
     [Test]
+    public void OwnAndSharedBaselinesOfTheSameTickAreNotMixedUp()
+    {
+        var history = new NTRecvHistory();
+        history.Store(new NTUnreliableEntry { tick = 8 }, false);
+        Assert.That(history.TryGet(8, out _, out _, out _), Is.True);
+        Assert.That(history.TryGet(8, out _, out _, out _, true), Is.False);
+
+        history.Store(new NTUnreliableEntry { tick = 8, own = true }, true);
+        Assert.That(history.TryGet(8, out _, out _, out _), Is.False);
+        Assert.That(history.TryGet(8, out _, out _, out _, true), Is.True);
+        Assert.That(history.IsOwn(8), Is.True);
+
+        // The shared copy must not replace the patch.
+        history.Store(new NTUnreliableEntry { tick = 8 }, false);
+        Assert.That(history.IsOwn(8), Is.True);
+    }
+
+    [Test]
+    public void DefaultStrategyGivesTheSameResultOnEveryThread()
+    {
+        var strategy = new NetworkTransformDefaultStrategy();
+        var expected = new Vector3[2000];
+        var actual = new Vector3[expected.Length];
+
+        for (int i = 0; i < expected.Length; i++)
+            expected[i] = ReconstructArc(strategy, i);
+        System.Threading.Tasks.Parallel.For(0, actual.Length, i => actual[i] = ReconstructArc(strategy, i));
+
+        for (int i = 0; i < expected.Length; i++)
+            Assert.That(actual[i].Equals(expected[i]), Is.True);
+    }
+
+    private static Vector3 ReconstructArc(NetworkTransformDefaultStrategy strategy, int seed)
+    {
+        float radius = 1f + seed * 0.01f;
+        var prev = new NetworkTransformSample { position = new Vector3(radius, 0, 0), rotation = Quaternion.identity };
+        var from = new NetworkTransformSample { position = new Vector3(0, 0, radius), rotation = Quaternion.identity };
+        var to = new NetworkTransformSample { position = new Vector3(-radius, 0, 0), rotation = Quaternion.identity };
+        var result = from;
+        strategy.TryReconstructSample(prev, from, to, 0.5f, ref result);
+        return result.position;
+    }
+
+    [Test]
     public void EntryBoundsRejectCursorRewindAndOverflow()
     {
         Assert.That(NetworkTransformModule.IsValidEntryBounds(10, 1, 11), Is.True);
@@ -853,6 +897,51 @@ public class NetworkTransformProtocolTests
             }
 
             Assert.That(PositionOf(rendered).x, Is.EqualTo(0.25f).Within(0.01f));
+        }
+        finally
+        {
+            if (go.TryGetComponent<NetworkTransform>(out var nt))
+                InvokePrivate(nt, "ReleaseUnreliableHistory");
+            Object.DestroyImmediate(go);
+        }
+    }
+
+    [Test]
+    public void StoppedTransformSettlesWhenItsRestPacketsAreLost()
+    {
+        var go = new GameObject(nameof(StoppedTransformSettlesWhenItsRestPacketsAreLost));
+
+        try
+        {
+            var nt = CreateAdaptivePositionObserver(go, false);
+            for (int i = 0; i <= 2; i++)
+            {
+                Assert.That(nt.TryApplyUnreliableState(PositionState(new Vector3(i * 0.1f, 0f, 0f), false), 1, i + 1,
+                    (ushort)(100 + i), null, i == 0), Is.True);
+            }
+
+            // It stopped at 0.2, and the packets repeating that position never arrive.
+            float furthest = 0f;
+            float last = 0f;
+            uint tick = 102;
+            for (; tick <= 202; tick++)
+            {
+                if (!nt.TryTickAdaptiveRender(tick, (ushort)tick, true, out var sample))
+                    continue;
+
+                last = PositionOf(sample).x;
+                furthest = Mathf.Max(furthest, last);
+            }
+
+            Assert.That(furthest, Is.GreaterThan(0.3f), "It should keep moving over a short gap.");
+            Assert.That(last, Is.EqualTo(0.2f).Within(0.001f), "It should settle where it was last received.");
+            Assert.That(nt.needsAdaptiveRender, Is.False);
+
+            // Moving again starts from the settled pose.
+            Assert.That(nt.TryApplyUnreliableState(PositionState(new Vector3(0.3f, 0f, 0f), false), 1, 4, 203, null,
+                false), Is.True);
+            Assert.That(nt.TryTickAdaptiveRender(tick, (ushort)tick, true, out var moved), Is.True);
+            Assert.That(PositionOf(moved).x, Is.InRange(0.199f, 0.301f));
         }
         finally
         {

@@ -2,6 +2,8 @@ using System.Collections.Generic;
 using PurrNet.Packing;
 using PurrNet.Pooling;
 using PurrNet.Transports;
+using Unity.Jobs;
+using Unity.Jobs.LowLevel.Unsafe;
 using Unity.Profiling;
 
 namespace PurrNet.Modules
@@ -12,6 +14,8 @@ namespace PurrNet.Modules
         public static long entriesWrittenCount;
         public static long adaptiveHoldCount;
         public static long sharedPacketCount;
+        /// <summary>Whether moving objects may be prepared on all CPU cores.</summary>
+        public static bool useJobs = true;
 
         static readonly ProfilerMarker _postFixedUpdateMarker = new ProfilerMarker("NetworkTransform.PostFixedUpdate");
         static readonly ProfilerMarker _gatherStateMarker = new ProfilerMarker("NetworkTransform.GatherState");
@@ -22,6 +26,7 @@ namespace PurrNet.Modules
         static readonly ProfilerMarker _replayMarker = new ProfilerMarker("NetworkTransform.ReplayState");
         static readonly ProfilerMarker _flushAckMarker = new ProfilerMarker("NetworkTransform.FlushAck");
         static readonly ProfilerMarker _shareKeysMarker = new ProfilerMarker("NetworkTransform.ShareKeys");
+        static readonly ProfilerMarker _prepareMarker = new ProfilerMarker("NetworkTransform.PrepareJobs");
         static readonly ProfilerMarker _commitMarker = new ProfilerMarker("NetworkTransform.CommitPacket");
 
         private readonly List<NetworkTransform> _networkTransforms = new();
@@ -472,6 +477,9 @@ namespace PurrNet.Modules
                         return;
                     int bodyEnd = bodyStart + length.value;
 
+                    bool ownBase = data.patch && packet.ReadBit();
+                    bool own = data.patch && packet.ReadBit();
+
                     // The abs/gen/dist header is fixed-layout and MUST be consumed even for entries
                     // that get skipped: the dist chain is cross-entry decoder state.
                     bool isAbsolute = packet.ReadBits(1) == 1;
@@ -507,6 +515,15 @@ namespace PurrNet.Modules
                         continue;
                     }
 
+                    // Only transforms the server patches for us have an own baseline, so this isn't for us.
+                    if (!data.patch && stream.hasPatches && !isAbsolute && found &&
+                        identity is NetworkTransform ownNt && ownNt.unreliableRecvHistory != null &&
+                        ownNt.unreliableRecvHistory.IsOwn((ushort)(data.tick - dist)))
+                    {
+                        packet.SetBitPosition(bodyEnd);
+                        continue;
+                    }
+
                     if (found && identity is NetworkTransform nt &&
                         (!asServer || nt.IsControlling(player, false)))
                     {
@@ -521,7 +538,7 @@ namespace PurrNet.Modules
                         }
                         else if (dist > 0 && nt.unreliableRecvHistory != null &&
                                  nt.unreliableRecvHistory.TryGet((ushort)(data.tick - dist), out var baseline,
-                                     out var baseVel, out gen))
+                                     out var baseVel, out gen, ownBase))
                         {
                             int tickDist = dist;
                             var predicted = NTUnreliable.GetDeltaPrediction(baseline, baseVel, tickDist);
@@ -553,7 +570,8 @@ namespace PurrNet.Modules
                                     velocity = velocity,
                                     tick = data.tick,
                                     gen = gen,
-                                    transform = nt
+                                    transform = nt,
+                                    own = own
                                 });
                                 recorded = true;
                             }
@@ -570,8 +588,11 @@ namespace PurrNet.Modules
                             if (controls)
                                 missed.unreliableRecvHistory?.Invalidate(data.tick);
                             if (stream.sendsRepairs && !data.repair && !isAbsolute && dist > 0 && controls)
-                                RememberUnknown(stream, packet, bodyEnd, lastNid, false, gen, dist, packetOrder,
-                                    data.tick, stream.baselineWaiting);
+                                RememberUnknown(stream, packet, bodyEnd, new NTUnknownEntry
+                                {
+                                    nid = lastNid, tick = data.tick, gen = gen, order = packetOrder, dist = dist,
+                                    patch = data.patch, own = own, ownBase = ownBase
+                                }, stream.baselineWaiting);
                             else
                                 SendNack(sender, lastNid, data.tick);
                         }
@@ -584,8 +605,11 @@ namespace PurrNet.Modules
                             // Not spawned here yet: reliable spawns can trail this stream. Keep the
                             // newest absolute (so the transform can take it once it exists) and
                             // the newest delta it misses.
-                            RememberUnknown(stream, packet, bodyEnd, lastNid, isAbsolute, gen, dist, packetOrder,
-                                data.tick);
+                            RememberUnknown(stream, packet, bodyEnd, new NTUnknownEntry
+                            {
+                                nid = lastNid, tick = data.tick, gen = gen, order = packetOrder, absolute = isAbsolute, dist = dist,
+                                patch = data.patch, own = own, ownBase = ownBase
+                            });
                         }
                     }
 
@@ -605,7 +629,7 @@ namespace PurrNet.Modules
                 {
                     var entry = decoded[i];
                     var history = entry.transform.unreliableRecvHistory ??= new NTRecvHistory();
-                    history.Store(entry.tick, entry.state, entry.velocity, entry.gen, data.patch);
+                    history.Store(entry, data.patch);
 
                     if (data.patch && stream.pendingNacks.TryGetValue(entry.nid, out var nackTick) &&
                         nackTick == entry.tick)
@@ -999,6 +1023,7 @@ namespace PurrNet.Modules
                 currentBaseline.genEpoch = entry.genEpoch;
                 currentBaseline.revision = entry.revision;
                 currentBaseline.order = order;
+                currentBaseline.own = entry.own;
 
                 if (completes && allowComplete)
                 {
@@ -1181,24 +1206,28 @@ namespace PurrNet.Modules
             a.tick == b.tick ? a.order.CompareTo(b.order) : (short)(a.tick - b.tick);
 
         private static void RememberUnknown(NTUnreliableRecvStream stream, BitPacker packet, int bodyEnd,
-            NetworkID nid, bool isAbsolute, byte gen, int dist, long order, ushort tick,
-            Dictionary<NetworkID, NTUnknownWait> waiting = null)
+            NTUnknownEntry entry, Dictionary<NetworkID, NTUnknownWait> waiting = null)
         {
             waiting ??= stream.unknownWaiting;
-            if (!waiting.TryGetValue(nid, out var wait))
+            if (!waiting.TryGetValue(entry.nid, out var wait))
             {
                 wait = new NTUnknownWait();
-                waiting.Add(nid, wait);
+                waiting.Add(entry.nid, wait);
             }
 
             wait.fresh = true;
-            wait.idle = 0;
+            // A lost baseline has to time out even while newer deltas keep coming.
+            if (waiting == stream.unknownWaiting)
+                wait.idle = 0;
 
+            // A failed replay leaves the packer somewhere in the middle.
             var body = wait.body ??= BitPackerPool.Get();
+            body.ResetPositionAndMode(false);
+            body.SetBitPosition(wait.bodyBits);
 
             // An absolute supersedes everything before it; older entries are only kept while
             // there is no newer absolute to start the replay from.
-            if (isAbsolute)
+            if (entry.absolute)
             {
                 wait.entries.Clear();
                 body.ResetPositionAndMode(false);
@@ -1213,7 +1242,7 @@ namespace PurrNet.Modules
                 wait.entries.RemoveAt(0);
             }
 
-            int start = body.positionInBits;
+            entry.start = body.positionInBits;
             for (int left = bodyEnd - packet.positionInBits; left > 0;)
             {
                 int n = left > 64 ? 64 : left;
@@ -1221,15 +1250,8 @@ namespace PurrNet.Modules
                 left -= n;
             }
 
-            wait.entries.Add(new NTUnknownEntry
-            {
-                tick = tick,
-                gen = gen,
-                order = order,
-                absolute = isAbsolute,
-                dist = dist,
-                start = start
-            });
+            wait.bodyBits = body.positionInBits;
+            wait.entries.Add(entry);
         }
 
         // Transforms that were not spawned yet when entries for them arrived. Once one exists, the
@@ -1358,7 +1380,7 @@ namespace PurrNet.Modules
                 else
                 {
                     if (entry.dist <= 0 || !history.TryGet((ushort)(entry.tick - entry.dist), out var baseline,
-                            out var baseVel, out gen))
+                            out var baseVel, out gen, entry.ownBase))
                         return false;
 
                     var predicted = NTUnreliable.GetDeltaPrediction(baseline, baseVel, entry.dist);
@@ -1373,7 +1395,10 @@ namespace PurrNet.Modules
                 if (!nt.TryApplyUnreliableState(state, gen, entry.order, entry.tick, frameParent, entry.absolute))
                     return false;
 
-                history.Store(entry.tick, state, velocity, gen);
+                history.Store(new NTUnreliableEntry
+                {
+                    tick = entry.tick, state = state, velocity = velocity, gen = gen, own = entry.own
+                }, entry.patch);
                 return true;
             }
             catch (System.Exception exception) when (exception is System.IndexOutOfRangeException or
@@ -1735,13 +1760,7 @@ namespace PurrNet.Modules
                     newLastDist = dist;
 
                 if (!cache.TryGetDelta(baseline.tick, baseline.velocity, out var stateBits, out velocity))
-                {
-                    var predicted = NTUnreliable.GetDeltaPrediction(baseline.state, baseline.velocity, tickDist);
-                    stateBits = cache.ClaimDeltaSlot(baseline.tick, baseline.velocity);
-                    nt.WriteDeltaState(stateBits, baseline.state, predicted);
-                    velocity = NetworkTransformVelocity.Derive(baseline.state, current, tickDist);
-                    cache.CompleteDeltaSlot(velocity);
-                }
+                    stateBits = EncodeDelta(nt, cache, baseline, tickDist, out velocity);
 
                 plan.stateBits = stateBits;
                 plan.bits = 2 + (plan.sameDist ? 0 : NTUnreliable.DISTANCE_BITS) + stateBits.positionInBits;
@@ -1769,6 +1788,125 @@ namespace PurrNet.Modules
             }
 
             return NTWriteResult.Written;
+        }
+
+        private static BitPacker EncodeDelta(NetworkTransform nt, NTEncodeCache cache, in NTBaselineSlot baseline,
+            int dist, out NetworkTransformVelocity velocity)
+        {
+            var predicted = NTUnreliable.GetDeltaPrediction(baseline.state, baseline.velocity, dist);
+            var bits = cache.ClaimDeltaSlot(baseline.tick, baseline.velocity);
+            nt.WriteDeltaState(bits, baseline.state, predicted);
+            velocity = NetworkTransformVelocity.Derive(baseline.state, nt.capturedState, dist);
+            cache.CompleteDeltaSlot(velocity);
+            return bits;
+        }
+
+        private const int MIN_PREPARE_COUNT = 256;
+        private const int PREPARE_BATCH = 32;
+
+        private static NTUnreliableSendStream _prepareStream;
+
+        // Only fills the per-transform caches, the send loop still makes every decision.
+        private struct PrepareJob : IJobParallelFor
+        {
+            public ushort tick;
+
+            public void Execute(int index) => PrepareEntry(_prepareStream.pending[index], _prepareStream, tick);
+        }
+
+        private const int TRY_BOTH_RUNS = 32;
+        private const int RETRY_RUNS = 1024;
+        private const int SWITCH_RUNS = 30;
+
+        private float _jobCost;
+        private float _mainCost;
+        private int _prepareRuns;
+        private int _otherWins;
+        private bool _jobsLose;
+
+        // Busy cores can make the jobs slower than the main thread alone, so now and then
+        // the other way gets one anchor cycle to prove itself.
+        private bool PickJobs(int count)
+        {
+            if (!useJobs || count < MIN_PREPARE_COUNT || JobsUtility.JobWorkerCount == 0)
+                return false;
+
+            int run = _prepareRuns++;
+            if (run < TRY_BOTH_RUNS)
+                return run / NTUnreliable.BASELINE_ANCHOR_TICKS % 2 == 0;
+
+            // Only a clear and lasting win switches, one slow tick doesn't.
+            bool otherWins = _jobsLose ? _jobCost < _mainCost * 0.9f : _mainCost < _jobCost * 0.9f;
+            _otherWins = otherWins ? _otherWins + 1 : 0;
+            if (_otherWins >= SWITCH_RUNS)
+            {
+                _jobsLose = !_jobsLose;
+                _otherWins = 0;
+            }
+
+            int sinceRetry = run % RETRY_RUNS;
+            if (sinceRetry == 0)
+            {
+                // Its last result is old, start over.
+                if (_jobsLose)
+                    _jobCost = 0;
+                else
+                    _mainCost = 0;
+            }
+
+            bool retry = sinceRetry < NTUnreliable.BASELINE_ANCHOR_TICKS;
+            return _jobsLose == retry;
+        }
+
+        private static void TrackCost(ref float cost, long startTime, int count)
+        {
+            float latest = (System.Diagnostics.Stopwatch.GetTimestamp() - startTime) / (float)count;
+            cost = cost <= 0 ? latest : cost + (latest - cost) * 0.2f;
+        }
+
+        private static void PrepareEntries(NTUnreliableSendStream stream, int count, ushort tick)
+        {
+            _prepareMarker.Begin();
+            for (int i = 0; i < count; i++)
+            {
+                var nt = stream.pending[i];
+                (nt.unreliableEncodeCache ??= new NTEncodeCache()).Reserve();
+            }
+
+            _prepareStream = stream;
+            new PrepareJob { tick = tick }.Schedule(count, PREPARE_BATCH).Complete();
+            _prepareStream = null;
+            _prepareMarker.End();
+        }
+
+        private static void PrepareEntry(NetworkTransform nt, NTUnreliableSendStream stream, ushort tick)
+        {
+            if (!nt.canPrepareInJob)
+                return;
+
+            var lastWrite = nt.hasSyncStrategy ? stream.GetAdaptive(nt) : null;
+            if (lastWrite != null)
+            {
+                int since = (short)(tick - lastWrite.tick);
+                bool restGate = lastWrite.revision != nt.capturedRevision || lastWrite.restConfirmed;
+
+                if (since >= 1 && since < nt.adaptiveSendSpacing && restGate &&
+                    nt.CanSkipCached(lastWrite, tick, nt.capturedState))
+                    return;
+            }
+
+            ref var baseline = ref stream.baselines[nt.GetNTIndex(stream.asServer)];
+            if (!baseline.has || baseline.genEpoch != nt.sendGenEpoch)
+                return;
+
+            int dist = (short)(tick - baseline.tick);
+            if (dist < 1 || dist >= NTUnreliable.MAX_BASELINE_AGE || !nt.CanDeltaAgainst(baseline.state))
+                return;
+
+            var cache = nt.unreliableEncodeCache;
+            cache.BeginTick(tick);
+            if (!cache.hasDelta)
+                EncodeDelta(nt, cache, baseline, dist, out _);
         }
 
         internal static NTLastAdaptiveWrite Own(NTUnreliableSendStream stream, NetworkTransform nt,
@@ -2568,12 +2706,15 @@ namespace PurrNet.Modules
             }
         }
 
+        // One lost resend would turn every transform of the anchor into the peer's own.
+        private const int MAX_ANCHOR_REPAIRS = 3;
+
         // Resends a shared anchor the peer lost, as it was: its deltas are against the shared
         // stream's previous anchor, which the peer holds, so the peer gets the shared baseline back
         // instead of taking every transform in it over.
         private bool TrySendRepair(PlayerID player, NTUnreliableSendStream peer, in NTDeferredAnchor anchor)
         {
-            if (anchor.repaired)
+            if (anchor.repairs >= MAX_ANCHOR_REPAIRS)
                 return false;
 
             (ushort tick, byte[] bytes, int length) repair;
@@ -2601,7 +2742,7 @@ namespace PurrNet.Modules
                 order = anchor.order,
                 seq = seq,
                 tick = anchor.tick,
-                repaired = true
+                repairs = (byte)(anchor.repairs + 1)
             });
 
             peer.nextSeq += 1;
@@ -2692,6 +2833,10 @@ namespace PurrNet.Modules
                 ref var y = ref g.baselines[i];
                 if (!x.has || !y.has || x.tick != y.tick || x.gen != y.gen || x.genEpoch != y.genEpoch ||
                     x.revision != y.revision || !VelocityEquals(x.velocity, y.velocity) || !x.state.Equals(y.state))
+                    continue;
+                // Its client would mix up the two versions of a newer anchor that is still on its way.
+                ushort ownTick = peer.ownTicks[i];
+                if (x.own || ((ushort)(ownTick - x.tick) < NTUnreliable.MAX_BASELINE_AGE && (ushort)(_currentTick - ownTick) < NTUnreliable.MAX_BASELINE_AGE))
                     continue;
                 if (peer.generationOverrides.Count > 0 && peer.generationOverrides.ContainsKey(nt.ntNid))
                     continue;
@@ -3121,8 +3266,15 @@ namespace PurrNet.Modules
 
                 if (shareable)
                 {
+                    long startTime = System.Diagnostics.Stopwatch.GetTimestamp();
+                    bool jobs = PickJobs(keyCount);
+                    if (jobs)
+                        PrepareEntries(g, keyCount, _currentTick);
                     for (int i = 0; i < keyCount;)
                         i = EncodeSharePacket(default, g, i, keyCount);
+
+                    if (keyCount >= MIN_PREPARE_COUNT)
+                        TrackCost(ref jobs ? ref _jobCost : ref _mainCost, startTime, keyCount);
                 }
             }
 
@@ -3488,11 +3640,16 @@ namespace PurrNet.Modules
                     if (writeResult != NTWriteResult.Written)
                         continue;
 
-                    int entryBits = plan.bits;
+                    int entryBits = plan.bits + 2;
                     if (writtenCount > 0 && packer!.positionInBits + entryBits + ENTRY_HEADER_BITS > budgetBits)
                         break;
 
                     entriesWrittenCount++;
+
+                    int index = nt.GetNTIndex(_asServer);
+                    bool own = !SameAsShared(nt, index, peer.baselines[index], plan, wireGenEpoch);
+                    if (own && (plan.absolute || NTUnreliable.IsAnchorTick(_currentTick)))
+                        peer.ownTicks[index] = _currentTick;
 
                     if (packer == null)
                     {
@@ -3506,6 +3663,8 @@ namespace PurrNet.Modules
                     DeltaPacker<PackedInt>.Write(packer, lastLen, length);
                     lastLen = length;
                     DeltaPacker<NetworkID>.Write(packer, lastNid, nid);
+                    packer.WriteBit(!plan.absolute && peer.baselines[index].own);
+                    packer.WriteBit(own);
                     WriteEntry(packer, plan);
 
                     lastNid = nid;
@@ -3523,7 +3682,8 @@ namespace PurrNet.Modules
                         genEpoch = wireGenEpoch,
                         revision = nt.capturedRevision,
                         life = nt.ntLife,
-                        transform = nt
+                        transform = nt,
+                        own = own
                     });
                 }
 
@@ -3541,6 +3701,19 @@ namespace PurrNet.Modules
 
             _globalPatch.Clear();
             _prepareUnreliableMarker.End();
+        }
+
+        // Whether a patch entry gives its client the exact baseline the shared packets would.
+        private bool SameAsShared(NetworkTransform nt, int index, in NTBaselineSlot baseline, in NTEntryPlan plan, uint genEpoch)
+        {
+            ref var shared = ref _global.baselines[index];
+            int dist = (short)(_currentTick - shared.tick);
+            bool sharedDelta = shared.has && shared.genEpoch == nt.sendGenEpoch && dist >= 1 && dist < NTUnreliable.MAX_BASELINE_AGE && nt.CanDeltaAgainst(shared.state);
+
+            if (plan.absolute)
+                return !sharedDelta && genEpoch == nt.sendGenEpoch;
+            // The new baseline's velocity comes from the two states alone, so an own one can lead back here.
+            return sharedDelta && baseline.tick == shared.tick && baseline.genEpoch == shared.genEpoch;
         }
 
         private float[] _ackLags = new float[16];

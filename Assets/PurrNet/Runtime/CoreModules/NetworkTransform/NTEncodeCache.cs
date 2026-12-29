@@ -19,6 +19,14 @@ namespace PurrNet.Modules
         private bool _absoluteValid;
         private int _cachedTick = -1;
 
+        public bool hasDelta => _slotCount > 0;
+
+        // Buffers go back to the main thread's pool, so they have to come from it too.
+        public void Reserve()
+        {
+            _slots[0].bits ??= BitPackerPool.Get();
+        }
+
         public void BeginTick(ushort tick)
         {
             if (_cachedTick == tick)
@@ -50,7 +58,7 @@ namespace PurrNet.Modules
 
         public BitPacker ClaimDeltaSlot(ushort baselineTick, in NetworkTransformVelocity baselineVelocity)
         {
-            _lastClaimed = _slotCount < _slots.Length ? _slotCount++ : _slots.Length - 1;
+            _lastClaimed = _slotCount < _slots.Length ? _slotCount : _slots.Length - 1;
             ref var slot = ref _slots[_lastClaimed];
             slot.baselineTick = baselineTick;
             slot.baselineVelocity = baselineVelocity;
@@ -62,6 +70,8 @@ namespace PurrNet.Modules
         public void CompleteDeltaSlot(in NetworkTransformVelocity derivedVelocity)
         {
             _slots[_lastClaimed].derivedVelocity = derivedVelocity;
+            if (_lastClaimed == _slotCount)
+                _slotCount++;
         }
 
         public BitPacker GetAbsolute(NetworkTransform nt)

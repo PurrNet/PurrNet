@@ -174,6 +174,9 @@ namespace PurrNet
 
         internal NetworkTransformSyncStrategy activeStrategy => _activeStrategy;
 
+        // Custom strategies may touch Unity or their own state, keep those on the main thread.
+        internal bool canPrepareInJob => _customStrategy == null;
+
         /// <summary>
         /// Whether adaptive reduced-rate syncing is enabled. Setting true selects
         /// <see cref="AdaptiveSyncLevel.Balanced"/>; use <see cref="adaptiveSyncLevel"/> for
@@ -1632,6 +1635,7 @@ namespace PurrNet
         private const float RENDER_RATE_MAX_SLOWDOWN = 0.5f;
         private const float RENDER_RATE_MAX_CATCHUP = 1f;
         private const int ADAPTIVE_RENDER_BUFFER_TICKS = 1;
+        private const int REST_AFTER_MISSED_SENDS = 2;
 
         private float _renderRel;
         private bool _hasRenderTimeline;
@@ -1940,18 +1944,20 @@ namespace PurrNet
             _lastAdaptiveTick = localTick;
 
             long maxAhead = _adaptiveSpacing;
+            long silence;
             float targetRel;
 
             if (hasVouched)
             {
-                targetRel = (short)(vouchedTick - _lastAppliedSenderTick) - ADAPTIVE_RENDER_BUFFER_TICKS;
+                silence = (short)(vouchedTick - _lastAppliedSenderTick);
+                targetRel = silence - ADAPTIVE_RENDER_BUFFER_TICKS;
             }
             else
             {
-                long age = (long)localTick - _anchorLocalTick;
-                if (age < 0)
-                    age = 0;
-                targetRel = age - _adaptiveSpacing;
+                silence = (long)localTick - _anchorLocalTick;
+                if (silence < 0)
+                    silence = 0;
+                targetRel = silence - _adaptiveSpacing;
             }
 
             if (targetRel > maxAhead)
@@ -2018,6 +2024,20 @@ namespace PurrNet
             _corrPending = false;
             _hasPrevAnchor = false;
 
+            // Moving transforms are sent at least every _adaptiveSpacing ticks, so this one stopped and
+            // the packets saying so were lost: go back from the extrapolated pose to the received one.
+            if (_renderRel >= maxAhead && silence > maxAhead * REST_AFTER_MISSED_SENDS &&
+                !target.Equals(_anchorState))
+            {
+                if (target.frame == _anchorState.frame && target.parentId.Equals(_anchorState.parentId))
+                    CaptureCorrectionOffset(target, _anchorState);
+
+                _hasCorrPrevTarget = false;
+                _anchorVelocity = default;
+                PushReceivedSample((ushort)(_lastAppliedSenderTick + 1), _anchorState);
+                target = _anchorState;
+            }
+
             if (_hasCorrOffset && (target.frame != _corrFrame || !target.parentId.Equals(_corrParentId)))
                 _hasCorrOffset = false;
 
@@ -2082,7 +2102,8 @@ namespace PurrNet
             }
 
             if (_hasLastAdaptiveOutput && !_hasCorrOffset && _renderRel >= maxAhead &&
-                _seamOffset.Equals(Vector3.zero) && target.Equals(_lastAdaptiveOutput))
+                _seamOffset.Equals(Vector3.zero) && target.Equals(_lastAdaptiveOutput) &&
+                target.Equals(_anchorState))
             {
                 _adaptiveResting = true;
                 return false;
