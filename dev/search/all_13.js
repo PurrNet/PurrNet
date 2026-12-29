@@ -13,9 +13,10 @@ var searchData=
   ['unsubscribe_3c_20t_20_3e_10',['Unsubscribe&lt; T &gt;',['../classPurrNet_1_1NetworkManager.html#ae12b0fd698e20253e8c836fca086ee46',1,'PurrNet.NetworkManager.Unsubscribe&lt; T &gt;(PlayerBroadcastDelegate&lt; T &gt; callback, bool asServer)'],['../classPurrNet_1_1NetworkManager.html#a5c7af506a176c71d67b432cbed50cc44',1,'PurrNet.NetworkManager.Unsubscribe&lt; T &gt;(PlayerBroadcastDelegate&lt; T &gt; callback)']]],
   ['updatescenevisibility_11',['UpdateSceneVisibility',['../classPurrNet_1_1Modules_1_1ScenesModule.html#a8e41cea5176b89f712ea020c40591512',1,'PurrNet::Modules::ScenesModule']]],
   ['usedbyilattribute_12',['UsedByILAttribute',['../classPurrNet_1_1Modules_1_1UsedByILAttribute.html',1,'PurrNet::Modules']]],
-  ['usenat_13',['useNat',['../classPurrNet_1_1Transports_1_1PurrTransport.html#a14892dc32e17023db8badbb49b5fda3f',1,'PurrNet::Transports::PurrTransport']]],
-  ['useparentframepositionerror_14',['useParentFramePositionError',['../classPurrNet_1_1NetworkRigidbodyBase.html#ab1388bd34211e4b66bd11430fa88875c',1,'PurrNet::NetworkRigidbodyBase']]],
-  ['userprefabdata_15',['UserPrefabData',['../structPurrNet_1_1NetworkPrefabs_1_1UserPrefabData.html',1,'PurrNet::NetworkPrefabs']]],
-  ['useshostloopback_16',['usesHostLoopback',['../classPurrNet_1_1Transports_1_1PurrTransport.html#a2eca4e573b452a40afff87fab7c9c491',1,'PurrNet::Transports::PurrTransport']]],
-  ['usewebrtcp2p_17',['useWebRtcP2P',['../classPurrNet_1_1Transports_1_1PurrTransport.html#a9fd61698e2d5ff7268b2b544464282d1',1,'PurrNet::Transports::PurrTransport']]]
+  ['usejobs_13',['useJobs',['../classPurrNet_1_1Modules_1_1NetworkTransformModule.html#a7afe3ae4a343c4fd53cd63f82542d944',1,'PurrNet::Modules::NetworkTransformModule']]],
+  ['usenat_14',['useNat',['../classPurrNet_1_1Transports_1_1PurrTransport.html#a14892dc32e17023db8badbb49b5fda3f',1,'PurrNet::Transports::PurrTransport']]],
+  ['useparentframepositionerror_15',['useParentFramePositionError',['../classPurrNet_1_1NetworkRigidbodyBase.html#ab1388bd34211e4b66bd11430fa88875c',1,'PurrNet::NetworkRigidbodyBase']]],
+  ['userprefabdata_16',['UserPrefabData',['../structPurrNet_1_1NetworkPrefabs_1_1UserPrefabData.html',1,'PurrNet::NetworkPrefabs']]],
+  ['useshostloopback_17',['usesHostLoopback',['../classPurrNet_1_1Transports_1_1PurrTransport.html#a2eca4e573b452a40afff87fab7c9c491',1,'PurrNet::Transports::PurrTransport']]],
+  ['usewebrtcp2p_18',['useWebRtcP2P',['../classPurrNet_1_1Transports_1_1PurrTransport.html#a9fd61698e2d5ff7268b2b544464282d1',1,'PurrNet::Transports::PurrTransport']]]
 ];
