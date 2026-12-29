@@ -481,6 +481,14 @@ namespace PurrNet
         public async Task LoadAllAsync()
         {
             ReleaseAll();
+            await PreloadAsync();
+        }
+
+        /// <summary>
+        /// Like <see cref="LoadAllAsync"/>, but keeps what is already loaded and joins loads that are still running.
+        /// </summary>
+        internal async Task PreloadAsync()
+        {
             RebuildLookup();
 
             var sortedGuids = new List<string>(_guidToId.Count);

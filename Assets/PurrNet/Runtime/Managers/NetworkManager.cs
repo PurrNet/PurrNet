@@ -876,6 +876,10 @@ namespace PurrNet
                     SetPrefabProvider(_networkPrefabs);
             }
 
+#if ADDRESSABLES_PURRNET_SUPPORT
+            SetupCompositePrefabProvider();
+#endif
+
             if (!_subscribed)
                 transport = _transport;
 
@@ -1696,7 +1700,8 @@ namespace PurrNet
         /// <summary>
         /// Sets up a composite prefab provider that merges the regular NetworkPrefabs
         /// and the AddressableNetworkPrefabs into a single unified provider.
-        /// Called after Addressable prefabs have been loaded.
+        /// Called from Awake, so going online doesn't have to wait for the preload, and again once the
+        /// preload is done if still offline, to pick up prefabs registered in the meantime.
         /// </summary>
         private void SetupCompositePrefabProvider()
         {
@@ -1722,14 +1727,18 @@ namespace PurrNet
                     {
                         if (_addressableNetworkPrefabs.preloadAtStartup)
                         {
-                            await _addressableNetworkPrefabs.LoadAllAsync();
+                            _addressableNetworkPrefabs.Refresh();
 
                             // Preloaded prefabs are expected to be spawnable at any time, so they
                             // stay loaded for as long as this manager lives.
-                            foreach (var guid in _addressableNetworkPrefabs.GetLoadedGuids())
+                            foreach (var guid in _addressableNetworkPrefabs.persistentIds)
                                 addressableUsage.Retain(guid);
+
+                            await _addressableNetworkPrefabs.PreloadAsync();
                         }
-                        SetupCompositePrefabProvider();
+
+                        if (isOffline)
+                            SetupCompositePrefabProvider();
                     }
                     catch (Exception e)
                     {
