@@ -907,6 +907,51 @@ public class NetworkTransformProtocolTests
     }
 
     [Test]
+    public void StoppedTransformSettlesWhenItsRestPacketsAreLost()
+    {
+        var go = new GameObject(nameof(StoppedTransformSettlesWhenItsRestPacketsAreLost));
+
+        try
+        {
+            var nt = CreateAdaptivePositionObserver(go, false);
+            for (int i = 0; i <= 2; i++)
+            {
+                Assert.That(nt.TryApplyUnreliableState(PositionState(new Vector3(i * 0.1f, 0f, 0f), false), 1, i + 1,
+                    (ushort)(100 + i), null, i == 0), Is.True);
+            }
+
+            // It stopped at 0.2, and the packets repeating that position never arrive.
+            float furthest = 0f;
+            float last = 0f;
+            uint tick = 102;
+            for (; tick <= 202; tick++)
+            {
+                if (!nt.TryTickAdaptiveRender(tick, (ushort)tick, true, out var sample))
+                    continue;
+
+                last = PositionOf(sample).x;
+                furthest = Mathf.Max(furthest, last);
+            }
+
+            Assert.That(furthest, Is.GreaterThan(0.3f), "It should keep moving over a short gap.");
+            Assert.That(last, Is.EqualTo(0.2f).Within(0.001f), "It should settle where it was last received.");
+            Assert.That(nt.needsAdaptiveRender, Is.False);
+
+            // Moving again starts from the settled pose.
+            Assert.That(nt.TryApplyUnreliableState(PositionState(new Vector3(0.3f, 0f, 0f), false), 1, 4, 203, null,
+                false), Is.True);
+            Assert.That(nt.TryTickAdaptiveRender(tick, (ushort)tick, true, out var moved), Is.True);
+            Assert.That(PositionOf(moved).x, Is.InRange(0.199f, 0.301f));
+        }
+        finally
+        {
+            if (go.TryGetComponent<NetworkTransform>(out var nt))
+                InvokePrivate(nt, "ReleaseUnreliableHistory");
+            Object.DestroyImmediate(go);
+        }
+    }
+
+    [Test]
     public void AbsoluteStateOmitsDisabledFieldsAndFrame()
     {
         var go = new GameObject(nameof(AbsoluteStateOmitsDisabledFieldsAndFrame));
