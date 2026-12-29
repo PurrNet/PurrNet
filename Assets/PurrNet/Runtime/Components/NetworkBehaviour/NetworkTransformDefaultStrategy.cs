@@ -1,3 +1,4 @@
+using System;
 using PurrNet.Packing;
 using UnityEngine;
 
@@ -17,12 +18,17 @@ namespace PurrNet
         private const float ROTATION_SHAPE_MAX_DOT = 0.99999f;
         private const float ARC_EXTRAP_MAX_DEGREES = 120f;
 
-        private Vector3 _fitPrev;
-        private Vector3 _fitFrom;
-        private Vector3 _fitTo;
-        private Vector3 _fitCenter;
-        private bool _fitValid;
-        private bool _hasFit;
+        private class ArcFit
+        {
+            public Vector3 prev;
+            public Vector3 from;
+            public Vector3 to;
+            public Vector3 center;
+            public bool valid;
+        }
+
+        // The built-in instances are shared, so jobs each need their own.
+        [ThreadStatic] private static ArcFit _arcFit;
 
         protected override bool TryReconstruct(in NetworkTransformSample prev, in NetworkTransformSample from,
             in NetworkTransformSample to, float t, ref NetworkTransformSample result)
@@ -39,18 +45,19 @@ namespace PurrNet
             var pFrom = from.position;
             var pTo = to.position;
 
-            if (!_hasFit || _fitPrev != pPrev || _fitFrom != pFrom || _fitTo != pTo)
+            var fit = _arcFit;
+            if (fit == null || fit.prev != pPrev || fit.from != pFrom || fit.to != pTo)
             {
-                _fitValid = !IsNearlyLinear(pPrev, pFrom, pTo) && TryFitCircle(pPrev, pFrom, pTo, out _fitCenter);
-                _fitPrev = pPrev;
-                _fitFrom = pFrom;
-                _fitTo = pTo;
-                _hasFit = true;
+                fit ??= _arcFit = new ArcFit();
+                fit.valid = !IsNearlyLinear(pPrev, pFrom, pTo) && TryFitCircle(pPrev, pFrom, pTo, out fit.center);
+                fit.prev = pPrev;
+                fit.from = pFrom;
+                fit.to = pTo;
             }
 
-            if (_fitValid)
+            if (fit.valid)
             {
-                result.position = ArcPoint(_fitCenter, pFrom, pTo, t);
+                result.position = ArcPoint(fit.center, pFrom, pTo, t);
                 shaped = true;
             }
 

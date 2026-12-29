@@ -328,6 +328,50 @@ public class NetworkTransformProtocolTests
     }
 
     [Test]
+    public void OwnAndSharedBaselinesOfTheSameTickAreNotMixedUp()
+    {
+        var history = new NTRecvHistory();
+        history.Store(new NTUnreliableEntry { tick = 8 }, false);
+        Assert.That(history.TryGet(8, out _, out _, out _), Is.True);
+        Assert.That(history.TryGet(8, out _, out _, out _, true), Is.False);
+
+        history.Store(new NTUnreliableEntry { tick = 8, own = true }, true);
+        Assert.That(history.TryGet(8, out _, out _, out _), Is.False);
+        Assert.That(history.TryGet(8, out _, out _, out _, true), Is.True);
+        Assert.That(history.IsOwn(8), Is.True);
+
+        // The shared copy must not replace the patch.
+        history.Store(new NTUnreliableEntry { tick = 8 }, false);
+        Assert.That(history.IsOwn(8), Is.True);
+    }
+
+    [Test]
+    public void DefaultStrategyGivesTheSameResultOnEveryThread()
+    {
+        var strategy = new NetworkTransformDefaultStrategy();
+        var expected = new Vector3[2000];
+        var actual = new Vector3[expected.Length];
+
+        for (int i = 0; i < expected.Length; i++)
+            expected[i] = ReconstructArc(strategy, i);
+        System.Threading.Tasks.Parallel.For(0, actual.Length, i => actual[i] = ReconstructArc(strategy, i));
+
+        for (int i = 0; i < expected.Length; i++)
+            Assert.That(actual[i].Equals(expected[i]), Is.True);
+    }
+
+    private static Vector3 ReconstructArc(NetworkTransformDefaultStrategy strategy, int seed)
+    {
+        float radius = 1f + seed * 0.01f;
+        var prev = new NetworkTransformSample { position = new Vector3(radius, 0, 0), rotation = Quaternion.identity };
+        var from = new NetworkTransformSample { position = new Vector3(0, 0, radius), rotation = Quaternion.identity };
+        var to = new NetworkTransformSample { position = new Vector3(-radius, 0, 0), rotation = Quaternion.identity };
+        var result = from;
+        strategy.TryReconstructSample(prev, from, to, 0.5f, ref result);
+        return result.position;
+    }
+
+    [Test]
     public void EntryBoundsRejectCursorRewindAndOverflow()
     {
         Assert.That(NetworkTransformModule.IsValidEntryBounds(10, 1, 11), Is.True);

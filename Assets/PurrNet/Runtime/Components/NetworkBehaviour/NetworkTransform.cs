@@ -174,6 +174,9 @@ namespace PurrNet
 
         internal NetworkTransformSyncStrategy activeStrategy => _activeStrategy;
 
+        // Custom strategies may touch Unity or their own state, keep those on the main thread.
+        internal bool canPrepareInJob => _customStrategy == null;
+
         /// <summary>
         /// Whether adaptive reduced-rate syncing is enabled. Setting true selects
         /// <see cref="AdaptiveSyncLevel.Balanced"/>; use <see cref="adaptiveSyncLevel"/> for
