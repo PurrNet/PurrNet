@@ -1,3 +1,10 @@
+# [1.28.0-beta.14](https://github.com/PurrNet/PurrNet/compare/v1.28.0-beta.13...v1.28.0-beta.14) (2026-12-29)
+
+
+### Bug Fixes
+
+* stopping a game with a lobby or other secure WebSocket open no longer logs an AggregateException ([c862cd5](https://github.com/PurrNet/PurrNet/commit/c862cd5d7d4364b2bc8bc82a24ed321bb4d47489))
+
 # [1.28.0-beta.13](https://github.com/PurrNet/PurrNet/compare/v1.28.0-beta.12...v1.28.0-beta.13) (2026-12-28)
 
 
