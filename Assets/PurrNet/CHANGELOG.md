@@ -1,3 +1,10 @@
+# [1.28.0-beta.17](https://github.com/PurrNet/PurrNet/compare/v1.28.0-beta.16...v1.28.0-beta.17) (2026-12-29)
+
+
+### Bug Fixes
+
+* moving objects stay in the right place after packet loss, with less server load ([#375](https://github.com/PurrNet/PurrNet/issues/375)) ([cad845a](https://github.com/PurrNet/PurrNet/commit/cad845a92b4e83508b9fb39184c5579257c2c2f6))
+
 # [1.28.0-beta.16](https://github.com/PurrNet/PurrNet/compare/v1.28.0-beta.15...v1.28.0-beta.16) (2026-12-29)
 
 
