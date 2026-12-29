@@ -1315,6 +1315,49 @@ namespace PurrNet.Editor
             }
         }
 
+        /// <summary>
+        /// Downloads from GitHub, then from purrnet.dev if that fails or stalls: some providers block GitHub's file host.
+        /// </summary>
+        internal static async Task<Result<string>> DownloadPackageFile(string url, string fallbackUrl, string apiKey,
+            string destPath, string displayName, double stallSeconds = 30)
+        {
+            var cancelled = false;
+
+            Func<ulong, ulong, bool> ShowProgress(string source) => (received, total) =>
+            {
+                const double mb = 1024 * 1024;
+                var size = total > 0 ? $"{received / mb:0.0} / {total / mb:0.0} MB" : $"{received / mb:0.0} MB";
+                cancelled = EditorUtility.DisplayCancelableProgressBar("PurrNet Package Manager",
+                    $"Downloading {displayName}{source}... {size}", total > 0 ? (float)received / total : 0f);
+                return cancelled;
+            };
+
+            // A native progress bar outlives the domain that drew it, and nothing would be left to close it.
+            AssemblyReloadEvents.beforeAssemblyReload += EditorUtility.ClearProgressBar;
+            try
+            {
+                var direct = await PurrPackageManagerAPI.DownloadFile(url, destPath, null, ShowProgress(""), stallSeconds);
+                if (direct.Success)
+                    return direct;
+                if (cancelled)
+                    return Result<string>.Fail("Installation cancelled by user.");
+
+                var fallback = await PurrPackageManagerAPI.DownloadFile(fallbackUrl, destPath, apiKey,
+                    ShowProgress(" from purrnet.dev"), stallSeconds);
+                if (fallback.Success)
+                    return fallback;
+                if (cancelled)
+                    return Result<string>.Fail("Installation cancelled by user.");
+
+                return Result<string>.Fail($"Could not download {displayName}.\n\nGitHub: {direct.Error}\n" +
+                                           $"purrnet.dev: {fallback.Error}\n\nCheck your connection and try again.");
+            }
+            finally
+            {
+                AssemblyReloadEvents.beforeAssemblyReload -= EditorUtility.ClearProgressBar;
+            }
+        }
+
         private static async Task<Result<bool>> InstallCore(string apiKey, PackageInfo package, VersionInfo version,
             bool resolve, Action<string> onDownloadedPackagePrepared)
         {
@@ -1377,15 +1420,15 @@ namespace PurrNet.Editor
                     return Result<bool>.Fail(downloadResult.Error);
                 }
 
-                EditorUtility.DisplayProgressBar("PurrNet Package Manager", $"Downloading {package.DisplayName}...", 0.3f);
-
                 operationTempDirectory = PurrPackageManagerIO.CreateUniqueTempDirectory("downloads");
                 var downloadFilename = PurrPackageManagerIO.GetSafeFileName(
                     downloadResult.Value.Filename,
                     package.GetUpmPackageName() + ".unitypackage");
                 var tempPath = PurrPackageManagerIO.GetContainedPath(operationTempDirectory, downloadFilename);
 
-                var fileResult = await PurrPackageManagerAPI.DownloadFile(downloadResult.Value.Url, tempPath);
+                var fileResult = await DownloadPackageFile(downloadResult.Value.Url,
+                    PurrPackageManagerAPI.GetFallbackFileUrl(package.Id, version.Id), apiKey, tempPath,
+                    package.DisplayName);
                 if (!fileResult.Success)
                 {
                     EditorUtility.ClearProgressBar();
