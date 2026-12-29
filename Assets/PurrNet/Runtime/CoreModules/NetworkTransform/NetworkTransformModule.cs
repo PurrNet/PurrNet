@@ -2835,7 +2835,8 @@ namespace PurrNet.Modules
                     x.revision != y.revision || !VelocityEquals(x.velocity, y.velocity) || !x.state.Equals(y.state))
                     continue;
                 // Its client would mix up the two versions of a newer anchor that is still on its way.
-                if (x.own || (ushort)(peer.ownTicks[i] - x.tick) < NTUnreliable.MAX_BASELINE_AGE)
+                ushort ownTick = peer.ownTicks[i];
+                if (x.own || ((ushort)(ownTick - x.tick) < NTUnreliable.MAX_BASELINE_AGE && (ushort)(_currentTick - ownTick) < NTUnreliable.MAX_BASELINE_AGE))
                     continue;
                 if (peer.generationOverrides.Count > 0 && peer.generationOverrides.ContainsKey(nt.ntNid))
                     continue;
