@@ -24,8 +24,10 @@ namespace PurrNet.Tests
 
         readonly CancellationTokenSource _stop = new CancellationTokenSource();
         readonly Thread _pump;
+        readonly TestCertificate _certificate;
 
-        public WebSocketServerFixture()
+        /// <param name="secure">Serve wss, with <see cref="TestCertificate"/>.</param>
+        public WebSocketServerFixture(bool secure = false)
         {
             AppDomain.CurrentDomain.UnhandledException += OnUnhandled;
 
@@ -34,8 +36,9 @@ namespace PurrNet.Tests
             port = ((IPEndPoint)reservation.LocalEndpoint).Port;
             reservation.Stop();
 
+            _certificate = secure ? new TestCertificate() : null;
             server = new SimpleWebServer(int.MaxValue, new TcpConfig(true, 0, 0), ushort.MaxValue, 5000,
-                new SslConfig(false, null, null, SslProtocols.None));
+                _certificate?.config ?? new SslConfig(false, null, null, SslProtocols.None));
             server.onConnect += id => connected[id] = true;
             server.onDisconnect += id => connected.TryRemove(id, out _);
             server.Start((ushort)port, true);
@@ -44,7 +47,7 @@ namespace PurrNet.Tests
             _pump.Start();
         }
 
-        public Uri uri => new Uri($"ws://127.0.0.1:{port}/");
+        public Uri uri => new Uri($"{(_certificate == null ? "ws" : "wss")}://127.0.0.1:{port}/");
 
         void OnUnhandled(object sender, UnhandledExceptionEventArgs e) =>
             unhandled.Enqueue($"{Thread.CurrentThread.Name}: {e.ExceptionObject}");
@@ -84,6 +87,7 @@ namespace PurrNet.Tests
             _stop.Cancel();
             _pump.Join();
             server.Stop();
+            _certificate?.Dispose();
             AppDomain.CurrentDomain.UnhandledException -= OnUnhandled;
         }
     }

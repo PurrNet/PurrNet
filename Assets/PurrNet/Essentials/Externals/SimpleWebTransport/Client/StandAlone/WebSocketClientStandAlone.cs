@@ -109,6 +109,11 @@ namespace JamesFrowen.SimpleWeb
             {
                 Log.InfoException(e);
             }
+            catch (Exception e) when (conn.IsDisposed)
+            {
+                // Closed on this side meanwhile: this is how the thread ends, not an error
+                Log.InfoException(e);
+            }
             catch (Exception e)
             {
                 Log.Exception(e);

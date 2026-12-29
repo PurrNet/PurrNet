@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Runtime.ExceptionServices;
 
 namespace JamesFrowen.SimpleWeb
 {
@@ -28,11 +29,9 @@ namespace JamesFrowen.SimpleWeb
             }
             catch (AggregateException ae)
             {
-                // if interrupt is called we don't care about Exceptions
-                Utils.CheckForInterupt();
-
-                // rethrow
-                ae.Handle(e => false);
+                // Mono's SslStream reads through a task, which wraps what the read throws. Hand on the exception
+                // itself: callers tell a closed or lost connection from an error by its type, as they do without TLS.
+                ExceptionDispatchInfo.Capture(ae.GetBaseException()).Throw();
             }
 
             if (received != length)
@@ -58,6 +57,10 @@ namespace JamesFrowen.SimpleWeb
                 return false;
             }
             catch (IOException)
+            {
+                return false;
+            }
+            catch (ObjectDisposedException)
             {
                 return false;
             }
@@ -108,7 +111,7 @@ namespace JamesFrowen.SimpleWeb
                     }
                 }
             }
-            catch (IOException e)
+            catch (Exception e) when (IsClosed(e))
             {
                 Log.InfoException(e);
                 return null;
@@ -118,6 +121,14 @@ namespace JamesFrowen.SimpleWeb
                 Log.Exception(e);
                 return null;
             }
+        }
+
+        // Whether a read ended because the connection was closed, on this side or the other
+        static bool IsClosed(Exception e)
+        {
+            if (e is AggregateException ae) // see Read
+                e = ae.GetBaseException();
+            return e is IOException || e is ObjectDisposedException;
         }
     }
 

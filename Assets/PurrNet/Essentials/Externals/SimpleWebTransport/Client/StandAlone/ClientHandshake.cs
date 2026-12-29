@@ -69,6 +69,12 @@ namespace JamesFrowen.SimpleWeb
 
                 return true;
             }
+            catch (Exception e) when (conn.IsDisposed)
+            {
+                // Closed on this side meanwhile: this is how the thread ends, not an error
+                Log.InfoException(e);
+                return false;
+            }
             catch (Exception e)
             {
                 Log.Exception(e);
