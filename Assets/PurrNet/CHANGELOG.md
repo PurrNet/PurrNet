@@ -1,3 +1,10 @@
+# [1.28.0-beta.15](https://github.com/PurrNet/PurrNet/compare/v1.28.0-beta.14...v1.28.0-beta.15) (2026-12-29)
+
+
+### Bug Fixes
+
+* package downloads show progress, can be cancelled and no longer hang when GitHub is slow or blocked ([4279392](https://github.com/PurrNet/PurrNet/commit/42793921a5f4bc5c6b632e6f50704380c94aecb1))
+
 # [1.28.0-beta.14](https://github.com/PurrNet/PurrNet/compare/v1.28.0-beta.13...v1.28.0-beta.14) (2026-12-29)
 
 
