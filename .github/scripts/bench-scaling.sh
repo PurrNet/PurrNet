@@ -37,18 +37,27 @@ jq -rs '
   def r1: if . == null then "-" else "\((.*10|floor)/10)%" end;
   def mb: if . == null then "-" else "\((./1048576)|floor) MB" end;
   def avg(f): if length == 0 then null else (map(f) | add) / length end;
-  def d1: (. // 0) | (.*10|floor)/10;
-  # A Mermaid xychart-beta line chart. $xs = category labels, $ys = numeric series.
+  def d1: if . == null then null else (.*10|floor)/10 end;
+  # Chart only measured samples; missing measurements are not zero-valued measurements.
   def chart($title; $ylabel; $xs; $ys):
-    ( ($ys | map(. // 0) | max) as $m
-      | (($m * 1.1 | floor) + 1) as $top
-      | "```mermaid\n"
-        + "xychart-beta\n"
-        + "    title \"\($title)\"\n"
-        + "    x-axis [\($xs | map(tostring) | join(", "))]\n"
-        + "    y-axis \"\($ylabel)\" 0 --> \($top)\n"
-        + "    line [\($ys | map(. // 0 | tostring) | join(", "))]\n"
-        + "```\n" );
+    ([ range(0; $xs | length) as $i | {x: $xs[$i], y: $ys[$i]} ]) as $pairs
+    | ($pairs | map(select(.y != null))) as $measured
+    | ($pairs | map(select(.y == null) | .x)) as $missing
+    | if ($measured | length) < 2 then
+        "_\($title): not enough measured connection sizes._\n"
+      else
+        (($measured | map(.y) | max) * 1.1 | floor) as $m
+        | "```mermaid\n"
+          + "xychart-beta\n"
+          + "    title \"\($title)\"\n"
+          + "    x-axis [\($measured | map(.x | tostring) | join(", "))]\n"
+          + "    y-axis \"\($ylabel)\" 0 --> \($m + 1)\n"
+          + "    line [\($measured | map(.y | tostring) | join(", "))]\n"
+          + "```\n"
+      end
+    + (if ($missing | length) > 0 then
+         "_\($title): missing measurements at \($missing | map(tostring) | join(", ")) connections._\n"
+       else "" end);
 
   # server[scenario][connections] = server benchmark ; client[scenario][connections] = measured[]
   (reduce (.[] | select(has("serverScenarios"))) as $f ({};
@@ -64,7 +73,7 @@ jq -rs '
   | [ $conns[] | ($srv[$name][(.|tostring)] // {}) ] as $srows
   | [ $conns[] | ($cli[$name][(.|tostring)] // []) ] as $crows
   | [ $srows[] | .serverCpuPercent | d1 ] as $cpu
-  | [ $srows[] | (.onWireSentBytesPerSec // 0) / 1024 | d1 ] as $bw
+  | [ $srows[] | (.onWireSentBytesPerSec | if . == null then null else . / 1024 end) | d1 ] as $bw
   | [ $crows[] | avg(.rttP95Ms) | d1 ] as $rtt
   | "### \($name)\n\n"
     + "| Connections | Down payload | Down on-wire | Overhead | CPU | Loop rate | Frame p95 | GC | Heap | Peak RSS | Per-conn down | RTT p95 |\n"
