@@ -1,3 +1,10 @@
+# [1.28.0-beta.18](https://github.com/PurrNet/PurrNet/compare/v1.28.0-beta.17...v1.28.0-beta.18) (2026-12-30)
+
+
+### Performance Improvements
+
+* less memory for spawned and moving objects ([#376](https://github.com/PurrNet/PurrNet/issues/376)) ([e85117e](https://github.com/PurrNet/PurrNet/commit/e85117e97b00f768aa8fea8eb8c455672a2c5add))
+
 # [1.28.0-beta.17](https://github.com/PurrNet/PurrNet/compare/v1.28.0-beta.16...v1.28.0-beta.17) (2026-12-29)
 
 
