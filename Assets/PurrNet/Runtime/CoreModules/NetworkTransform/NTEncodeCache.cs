@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using PurrNet.Packing;
 
 namespace PurrNet.Modules
@@ -21,10 +22,28 @@ namespace PurrNet.Modules
 
         public bool hasDelta => _slotCount > 0;
 
-        // Buffers go back to the main thread's pool, so they have to come from it too.
+        // One state is a lot smaller than what the shared packers start with.
+        private const int BUFFER_BYTES = 128;
+        private static readonly Stack<BitPacker> _buffers = new();
+
+        private static BitPacker RentBuffer()
+        {
+            lock (_buffers)
+                return _buffers.Count > 0 ? _buffers.Pop() : new BitPacker(BUFFER_BYTES);
+        }
+
+        private static void ReturnBuffer(BitPacker buffer)
+        {
+            if (buffer == null)
+                return;
+
+            lock (_buffers)
+                _buffers.Push(buffer);
+        }
+
         public void Reserve()
         {
-            _slots[0].bits ??= BitPackerPool.Get();
+            _slots[0].bits ??= RentBuffer();
         }
 
         public void BeginTick(ushort tick)
@@ -62,7 +81,7 @@ namespace PurrNet.Modules
             ref var slot = ref _slots[_lastClaimed];
             slot.baselineTick = baselineTick;
             slot.baselineVelocity = baselineVelocity;
-            slot.bits ??= BitPackerPool.Get();
+            slot.bits ??= RentBuffer();
             slot.bits.ResetPositionAndMode(false);
             return slot.bits;
         }
@@ -78,7 +97,7 @@ namespace PurrNet.Modules
         {
             if (!_absoluteValid)
             {
-                _absolute ??= BitPackerPool.Get();
+                _absolute ??= RentBuffer();
                 _absolute.ResetPositionAndMode(false);
                 nt.WriteAbsoluteState(_absolute);
                 _absoluteValid = true;
@@ -91,11 +110,11 @@ namespace PurrNet.Modules
         {
             for (int i = 0; i < _slots.Length; i++)
             {
-                _slots[i].bits?.Dispose();
+                ReturnBuffer(_slots[i].bits);
                 _slots[i].bits = null;
             }
 
-            _absolute?.Dispose();
+            ReturnBuffer(_absolute);
             _absolute = null;
             _slotCount = 0;
             _absoluteValid = false;
