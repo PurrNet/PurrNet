@@ -2489,6 +2489,17 @@ namespace PurrNet.Modules
         private readonly PlayerNidQueue _triggerLateObserverAdded = new PlayerNidQueue();
         private readonly Dictionary<PlayerID, SpawnPacketBatch> _spawnPackets = new();
 
+        private struct SpawnShare
+        {
+            public PlayerID source;
+            public int count;
+        }
+
+        // Players that use the source's batch for now: their spawns are its first `count`.
+        // They get a batch of their own as soon as anything differs.
+        private readonly Dictionary<PlayerID, SpawnShare> _spawnShares = new();
+        private readonly List<PlayerID> _spawnShareScratch = new();
+
         private void ClearPendingLateObserverAdded(PlayerID player, NetworkIdentity id)
         {
             if (!_triggerLateObserverAdded.Contains(id))
@@ -2977,19 +2988,23 @@ namespace PurrNet.Modules
                             }
                         }
 
-                        var localcache = ListPool<NetworkIdentity>.Instantiate();
-                        localcache.AddRange(spawned);
-                        AddBatchedSpawnPacket(player, new SpawnPacket
+                        var packet = new SpawnPacket
                         {
                             sceneId = _sceneId,
                             packetIdx = new SpawnID(idx, player, _playersManager.localPlayerId),
                             bypassPool = bypassPool,
                             isAsync = false,
                             prototype = cached.prototype,
-                            localcache = localcache,
                             customData = customData,
                             borrowedPrototype = true
-                        });
+                        };
+
+                        if (!TryShareSpawn(player, players[0], packet))
+                        {
+                            packet.localcache = ListPool<NetworkIdentity>.Instantiate();
+                            packet.localcache.AddRange(spawned);
+                            AddBatchedSpawnPacket(player, packet);
+                        }
                     }
 
                     for (var i = 0; i < spawned.Count; i++)
@@ -3007,8 +3022,80 @@ namespace PurrNet.Modules
             }
         }
 
+        private bool CanShareSpawns(PlayerID player) => !player.isBot && !player.isServer && player != _manager.localPlayer;
+
+        // True when the source just got the same spawn and both had the same list before it.
+        private bool TryShareSpawn(PlayerID player, PlayerID source, in SpawnPacket packet)
+        {
+            if (packet.isAsync || packet.customData.packer != null || !CanShareSpawns(player) || !CanShareSpawns(source))
+                return false;
+
+            if (!_spawnPackets.TryGetValue(source, out var batch) || batch.spawnPackets.Count == 0)
+                return false;
+
+            int last = batch.spawnPackets.Count - 1;
+            var newest = batch.spawnPackets[last];
+            if (newest.localcache == null || newest.customData.packer != null || !SameSpawn(newest, packet))
+                return false;
+
+            if (_spawnShares.TryGetValue(player, out var share))
+            {
+                if (share.source != source || share.count != last)
+                    return false;
+            }
+            else if (last != 0 || _spawnPackets.ContainsKey(player))
+                return false;
+
+            _spawnShares[player] = new SpawnShare { source = source, count = last + 1 };
+            _spawnPackets[player] = batch;
+            return true;
+        }
+
+        private void StopSharingSpawns(PlayerID player)
+        {
+            if (!_spawnShares.Remove(player, out var share))
+                return;
+
+            var shared = _spawnPackets[share.source].spawnPackets;
+            var own = new SpawnPacketBatch(
+                _sceneId,
+                DisposableList<SpawnPacket>.Create(share.count),
+                DisposableList<DespawnPacket>.Create()
+            );
+
+            for (var i = 0; i < share.count; i++)
+            {
+                var packet = shared[i];
+                var localcache = ListPool<NetworkIdentity>.Instantiate();
+                localcache.AddRange(packet.localcache);
+                packet.localcache = localcache;
+                packet.packetIdx = packet.packetIdx.WithTarget(player);
+                packet.borrowedPrototype = true;
+                own.spawnPackets.Add(packet);
+            }
+
+            _spawnPackets[player] = own;
+        }
+
+        // What still shares after this sends exactly what its source sends.
+        private void SplitDifferentSpawnShares()
+        {
+            foreach (var (player, share) in _spawnShares)
+            {
+                var batch = _spawnPackets[share.source];
+                if (share.count != batch.spawnPackets.Count || batch.despawnPackets.Count > 0 ||
+                    _spawnFlushFailedPlayers.Contains(player) || _spawnFlushFailedPlayers.Contains(share.source))
+                    _spawnShareScratch.Add(player);
+            }
+
+            for (var i = 0; i < _spawnShareScratch.Count; i++)
+                StopSharingSpawns(_spawnShareScratch[i]);
+            _spawnShareScratch.Clear();
+        }
+
         private void AddBatchedSpawnPacket(PlayerID player, in SpawnPacket packet)
         {
+            StopSharingSpawns(player);
             if (!_spawnPackets.TryGetValue(player, out var batch))
             {
                 batch = new SpawnPacketBatch(
@@ -3171,6 +3258,7 @@ namespace PurrNet.Modules
 
             if (batched)
             {
+                StopSharingSpawns(player);
                 if (!_spawnPackets.TryGetValue(player, out var batch))
                 {
                     batch = new SpawnPacketBatch(
@@ -3215,6 +3303,8 @@ namespace PurrNet.Modules
         {
             if (!_spawnFlushDeferred)
                 return;
+
+            SplitDifferentSpawnShares();
 
             _heldDespawns.Clear();
             foreach (var (player, batch) in _spawnPackets)
@@ -3336,6 +3426,7 @@ namespace PurrNet.Modules
 
             if (batched)
             {
+                StopSharingSpawns(player);
                 if (!_spawnPackets.TryGetValue(player, out var batch))
                 {
                     batch = new SpawnPacketBatch(
@@ -3924,19 +4015,23 @@ namespace PurrNet.Modules
             return true;
         }
 
+        private static bool SameSpawn(in SpawnPacket a, in SpawnPacket b)
+        {
+            return a.packetIdx.SameWire(b.packetIdx) && a.isAsync == b.isAsync && a.bypassPool == b.bypassPool && a.customData.Equals(b.customData) && SamePrototype(a.prototype, b.prototype);
+        }
+
         private static bool SameBatch(in SpawnPacketBatch a, in SpawnPacketBatch b)
         {
             var sa = a.spawnPackets;
             var sb = b.spawnPackets;
+            if (ReferenceEquals(sa.list, sb.list))
+                return true;
             if (sa.Count != sb.Count)
                 return false;
 
             for (var i = 0; i < sa.Count; i++)
             {
-                var pa = sa[i];
-                var pb = sb[i];
-                if (!pa.packetIdx.SameWire(pb.packetIdx) || pa.isAsync != pb.isAsync || pa.bypassPool != pb.bypassPool ||
-                    !pa.customData.Equals(pb.customData) || !SamePrototype(pa.prototype, pb.prototype))
+                if (!SameSpawn(sa[i], sb[i]))
                     return false;
             }
 
@@ -3983,6 +4078,8 @@ namespace PurrNet.Modules
             // queued after a failed send makes every later flush fail again with a bigger batch.
             try
             {
+                SplitDifferentSpawnShares();
+
                 foreach (var (player, batch) in _spawnPackets)
                 {
                     if (player.isServer || _spawnFlushFailedPlayers.Contains(player))
@@ -4086,7 +4183,7 @@ namespace PurrNet.Modules
                     {
                         var packet = batch.spawnPackets[i];
                         if (!(_asServer && packet.isAsync))
-                            _toCompleteNextFrame.Add(packet.packetIdx);
+                            _toCompleteNextFrame.Add(packet.packetIdx.WithTarget(player));
                     }
                 }
             }
@@ -4098,6 +4195,9 @@ namespace PurrNet.Modules
 
                 foreach (var pair in _spawnPackets)
                 {
+                    if (_spawnShares.ContainsKey(pair.Key))
+                        continue;
+
                     try
                     {
                         pair.Value.Dispose();
@@ -4109,6 +4209,8 @@ namespace PurrNet.Modules
                 }
 
                 _spawnPackets.Clear();
+                _spawnShares.Clear();
+                _spawnShareScratch.Clear();
                 ClearPrototypeCache();
             }
         }

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using PurrNet.Packing;
 using PurrNet.Pooling;
 using PurrNet.Transports;
+using Unity.Mathematics;
 
 namespace PurrNet.Modules
 {
@@ -469,13 +470,69 @@ namespace PurrNet.Modules
     // tick distance, so every peer that acknowledged the same tick decodes the same bytes.
     internal sealed class NTRecvHistory
     {
-        private readonly ushort[] _ticks = new ushort[NTUnreliable.MAX_BASELINE_AGE];
-        private readonly bool[] _valid = new bool[NTUnreliable.MAX_BASELINE_AGE];
-        private readonly NetworkTransformState[] _states = new NetworkTransformState[NTUnreliable.MAX_BASELINE_AGE];
-        private readonly NetworkTransformVelocity[] _velocities = new NetworkTransformVelocity[NTUnreliable.MAX_BASELINE_AGE];
-        private readonly byte[] _gens = new byte[NTUnreliable.MAX_BASELINE_AGE];
-        private readonly bool[] _patched = new bool[NTUnreliable.MAX_BASELINE_AGE];
-        private readonly bool[] _own = new bool[NTUnreliable.MAX_BASELINE_AGE];
+        // What usually changes from tick to tick.
+        private struct Kept
+        {
+            public int posX, posY, posZ;
+            public int velX, velY, velZ;
+            public short rotX, rotY, rotZ, rotW;
+            public short rotVelX, rotVelY, rotVelZ, rotVelW;
+            public ushort tick;
+            public byte gen;
+            // Index into _rest plus one, 0 while the slot was never used.
+            public byte rest;
+        }
+
+        // Past this many different ones there's nothing to share, so every slot gets its own.
+        private const int MAX_SHARED_REST = 8;
+
+        // What usually stays the same, kept once for all the states that share it.
+        private struct Rest
+        {
+            public int uses;
+            public bool hasPosition;
+            public bool hasAbsolute;
+            public NetworkTransformFrame frame;
+            public NetworkID parentId;
+
+            public bool Same(in Rest other)
+            {
+                return hasPosition == other.hasPosition && hasAbsolute == other.hasAbsolute &&
+                       frame == other.frame && parentId.Equals(other.parentId) &&
+                       parentId.scope.isBot == other.parentId.scope.isBot;
+            }
+        }
+
+        private struct Scale
+        {
+            public CompressedVector3 value;
+            public int velX, velY, velZ;
+
+            public bool Same(in Scale other)
+            {
+                return value.x.rounded == other.value.x.rounded && value.y.rounded == other.value.y.rounded &&
+                       value.z.rounded == other.value.z.rounded &&
+                       velX == other.velX && velY == other.velY && velZ == other.velZ;
+            }
+        }
+
+        private readonly Kept[] _kept = new Kept[NTUnreliable.MAX_BASELINE_AGE];
+        private Rest[] _rest = new Rest[1];
+        private int _lastRest;
+        // One scale for all the states, until it changes for the first time.
+        private Scale _scale;
+        private bool _hasScale;
+        private Scale[] _scales;
+        // Only for transforms that use absolute positions.
+        private double3[] _absolutes;
+        // Only for rotations that don't fit in Kept, which a valid one always does.
+        private PackedQuaternion[] _wide;
+
+        // One bit per slot.
+        private ulong _valid;
+        private ulong _patched;
+        private ulong _own;
+        private ulong _isWide;
 
         // The sender adopts a patch entry over the shared packet's copy of the same tick.
         public void Store(in NTUnreliableEntry entry, bool patched)
@@ -484,57 +541,239 @@ namespace PurrNet.Modules
             if (!patched && IsPatched(entry.tick))
                 return;
 
-            _ticks[i] = entry.tick;
-            _valid[i] = true;
-            _states[i] = entry.state;
-            _velocities[i] = entry.velocity;
-            _gens[i] = entry.gen;
-            _patched[i] = patched;
-            _own[i] = entry.own;
+            ref var kept = ref _kept[i];
+            if (kept.rest != 0)
+                _rest[kept.rest - 1].uses--;
+            kept.rest = 0;
+
+            var pos = entry.state.data.position.GetValueOrDefault();
+            var vel = entry.velocity;
+            kept.posX = pos.x.rounded;
+            kept.posY = pos.y.rounded;
+            kept.posZ = pos.z.rounded;
+            kept.velX = vel.posX;
+            kept.velY = vel.posY;
+            kept.velZ = vel.posZ;
+            kept.rotVelX = vel.rotX;
+            kept.rotVelY = vel.rotY;
+            kept.rotVelZ = vel.rotZ;
+            kept.rotVelW = vel.rotW;
+            kept.tick = entry.tick;
+            kept.gen = entry.gen;
+            kept.rest = (byte)(StoreRest(entry, i) + 1);
+            StoreScale(entry, i);
+
+            var absolute = entry.state.data.absolutePosition;
+            if (absolute.HasValue)
+            {
+                _absolutes ??= new double3[NTUnreliable.MAX_BASELINE_AGE];
+                _absolutes[i] = absolute.Value;
+            }
+
+            ulong bit = 1UL << i;
+            var rot = entry.state.data.rotation;
+            kept.rotX = (short)rot.x.value;
+            kept.rotY = (short)rot.y.value;
+            kept.rotZ = (short)rot.z.value;
+            kept.rotW = (short)rot.w.value;
+
+            if (kept.rotX != rot.x.value || kept.rotY != rot.y.value ||
+                kept.rotZ != rot.z.value || kept.rotW != rot.w.value)
+            {
+                _wide ??= new PackedQuaternion[NTUnreliable.MAX_BASELINE_AGE];
+                _wide[i] = rot;
+                _isWide |= bit;
+            }
+            else _isWide &= ~bit;
+
+            _valid |= bit;
+            _patched = patched ? _patched | bit : _patched & ~bit;
+            _own = entry.own ? _own | bit : _own & ~bit;
         }
+
+        private void StoreScale(in NTUnreliableEntry entry, int slot)
+        {
+            var scale = new Scale
+            {
+                value = entry.state.data.scale,
+                velX = entry.velocity.scaleX,
+                velY = entry.velocity.scaleY,
+                velZ = entry.velocity.scaleZ
+            };
+
+            if (_scales == null)
+            {
+                if (!_hasScale)
+                {
+                    _scale = scale;
+                    _hasScale = true;
+                    return;
+                }
+
+                if (_scale.Same(scale))
+                    return;
+
+                _scales = new Scale[NTUnreliable.MAX_BASELINE_AGE];
+                for (int i = 0; i < _scales.Length; i++)
+                    _scales[i] = _scale;
+            }
+
+            _scales[slot] = scale;
+        }
+
+        private int StoreRest(in NTUnreliableEntry entry, int slot)
+        {
+            var rest = new Rest
+            {
+                uses = 1,
+                hasPosition = entry.state.data.position.HasValue,
+                hasAbsolute = entry.state.data.absolutePosition.HasValue,
+                frame = entry.state.frame,
+                parentId = entry.state.parentId
+            };
+
+            if (_rest.Length > MAX_SHARED_REST)
+            {
+                _rest[slot] = rest;
+                return slot;
+            }
+
+            if (_rest[_lastRest].uses > 0 && _rest[_lastRest].Same(rest))
+            {
+                _rest[_lastRest].uses++;
+                return _lastRest;
+            }
+
+            int free = -1;
+            for (int i = 0; i < _rest.Length; i++)
+            {
+                if (_rest[i].uses == 0)
+                {
+                    if (free < 0)
+                        free = i;
+                    continue;
+                }
+
+                if (_rest[i].Same(rest))
+                {
+                    _rest[i].uses++;
+                    _lastRest = i;
+                    return i;
+                }
+            }
+
+            if (free < 0 && _rest.Length == MAX_SHARED_REST)
+            {
+                StopSharingRest();
+                _rest[slot] = rest;
+                return slot;
+            }
+
+            if (free < 0)
+            {
+                free = _rest.Length;
+                Array.Resize(ref _rest, free * 2);
+            }
+
+            _rest[free] = rest;
+            _lastRest = free;
+            return free;
+        }
+
+        private void StopSharingRest()
+        {
+            var all = new Rest[NTUnreliable.MAX_BASELINE_AGE];
+            for (int i = 0; i < _kept.Length; i++)
+            {
+                if (_kept[i].rest == 0)
+                    continue;
+
+                all[i] = _rest[_kept[i].rest - 1];
+                all[i].uses = 1;
+                _kept[i].rest = (byte)(i + 1);
+            }
+
+            _rest = all;
+        }
+
+        private static bool Has(ulong flags, int i) => (flags & (1UL << i)) != 0;
 
         public bool IsOwn(ushort tick)
         {
             int i = tick % NTUnreliable.MAX_BASELINE_AGE;
-            return _valid[i] && _own[i] && _ticks[i] == tick;
+            return Has(_valid & _own, i) && _kept[i].tick == tick;
         }
 
         public bool IsPatched(ushort tick)
         {
             int i = tick % NTUnreliable.MAX_BASELINE_AGE;
-            return _valid[i] && _patched[i] && _ticks[i] == tick;
+            return Has(_valid & _patched, i) && _kept[i].tick == tick;
         }
 
         public void Invalidate(ushort tick)
         {
             int i = tick % NTUnreliable.MAX_BASELINE_AGE;
-            if (_ticks[i] == tick && !_patched[i])
-                _valid[i] = false;
+            if (_kept[i].tick == tick && !Has(_patched, i))
+                _valid &= ~(1UL << i);
         }
 
-        public bool TryGet(ushort tick, out NetworkTransformState state, out NetworkTransformVelocity velocity,
-            out byte gen, bool own = false)
+        public bool TryGet(ushort tick, out NetworkTransformState state, out NetworkTransformVelocity velocity, out byte gen, bool own = false)
         {
+            state = default;
+            velocity = default;
+            gen = 0;
+
             int i = tick % NTUnreliable.MAX_BASELINE_AGE;
-            if (!_valid[i] || _ticks[i] != tick || _own[i] != own)
-            {
-                state = default;
-                velocity = default;
-                gen = default;
+            ref var kept = ref _kept[i];
+            if (!Has(_valid, i) || kept.tick != tick || Has(_own, i) != own)
                 return false;
+
+            ref var rest = ref _rest[kept.rest - 1];
+            if (rest.hasPosition)
+            {
+                state.data.position = new CompressedVector3(new CompressedFloat(kept.posX),
+                    new CompressedFloat(kept.posY), new CompressedFloat(kept.posZ));
             }
 
-            state = _states[i];
-            velocity = _velocities[i];
-            gen = _gens[i];
+            if (rest.hasAbsolute)
+                state.data.absolutePosition = _absolutes[i];
+
+            var scale = _scales != null ? _scales[i] : _scale;
+            state.data.scale = scale.value;
+            state.frame = rest.frame;
+            state.parentId = rest.parentId;
+
+            if (Has(_isWide, i))
+            {
+                state.data.rotation = _wide[i];
+            }
+            else
+            {
+                state.data.rotation.x.value = kept.rotX;
+                state.data.rotation.y.value = kept.rotY;
+                state.data.rotation.z.value = kept.rotZ;
+                state.data.rotation.w.value = kept.rotW;
+            }
+
+            velocity.posX = kept.velX;
+            velocity.posY = kept.velY;
+            velocity.posZ = kept.velZ;
+            velocity.scaleX = scale.velX;
+            velocity.scaleY = scale.velY;
+            velocity.scaleZ = scale.velZ;
+            velocity.rotX = kept.rotVelX;
+            velocity.rotY = kept.rotVelY;
+            velocity.rotZ = kept.rotVelZ;
+            velocity.rotW = kept.rotVelW;
+            gen = kept.gen;
             return true;
         }
 
         public bool HasNewer(ushort tick)
         {
-            for (int i = 0; i < _valid.Length; i++)
+            for (int i = 0; i < _kept.Length; i++)
             {
-                if (_valid[i] && (short)(_ticks[i] - tick) > 0)
+                if (Has(_valid, i) && (short)(_kept[i].tick - tick) > 0)
                     return true;
             }
 
@@ -543,7 +782,7 @@ namespace PurrNet.Modules
 
         public void Clear()
         {
-            System.Array.Clear(_valid, 0, _valid.Length);
+            _valid = 0;
         }
     }
 

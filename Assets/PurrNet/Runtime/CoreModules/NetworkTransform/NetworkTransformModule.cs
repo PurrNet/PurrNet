@@ -3933,8 +3933,12 @@ namespace PurrNet.Modules
                 {
                     index = _byIndex.Count;
                     _byIndex.Add(networkTransform);
+                    // clients on the shared stream get their room once they need it
                     foreach (var stream in _sendStreams.Values)
-                        stream.EnsureBaselineCapacity(_byIndex.Count);
+                    {
+                        if (_global == null || stream.leader != _global)
+                            stream.EnsureBaselineCapacity(_byIndex.Count);
+                    }
                 }
 
                 networkTransform.SetNTIndex(_asServer, index);
