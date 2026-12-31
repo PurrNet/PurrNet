@@ -162,19 +162,18 @@ namespace PurrNet
 
         protected override void OnObserverAdded(PlayerID player)
         {
-            if (!IsController(_ownerAuth))
+            if (!_audioSource)
                 return;
 
-            var state = CaptureState();
+            if (IsController(_ownerAuth))
+            {
+                ReconcileState(player, CaptureState());
+                return;
+            }
 
-            if (isServer)
-            {
-                ReconcileState(player, state);
-            }
-            else
-            {
-                ForwardReconcileToServer(player, state);
-            }
+            // This only runs on the server, and the owner is the one who knows what is playing.
+            if (owner.HasValue && owner.Value != player && IsObserver(owner.Value))
+                RequestStateFromOwner(owner.Value, player);
         }
 
         public void OnTick(float delta)
@@ -509,6 +508,13 @@ namespace PurrNet
         {
             if (IsController(_ownerAuth)) return;
             ApplyFullState(state);
+        }
+
+        [TargetRpc]
+        private void RequestStateFromOwner([UsedImplicitly] PlayerID currentOwner, PlayerID newObserver)
+        {
+            if (_audioSource && IsController(_ownerAuth))
+                ForwardReconcileToServer(newObserver, CaptureState());
         }
 
         [ServerRpc]
