@@ -2144,6 +2144,10 @@ GameObject:
   - component: {fileID: 1680343915}
   - component: {fileID: 1680343916}
   - component: {fileID: 1680349901}
+  - component: {fileID: 1680343920}
+  - component: {fileID: 1680343921}
+  - component: {fileID: 1680343922}
+  - component: {fileID: 1680343923}
   m_Layer: 0
   m_Name: Lifetimes
   m_TagString: Untagged
@@ -2151,6 +2155,71 @@ GameObject:
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
   m_IsActive: 1
+--- !u!114 &1680343920
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1680343622}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4f92c09d20091a681e06afa2af90ce0f, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: PurrNet.PlayModeTests::NRBTeleportOwnershipScenario
+  _spawnTimeoutSeconds: 15
+  _teleportTimeoutSeconds: 15
+  _settleSeconds: 0.75
+  _despawnTimeoutSeconds: 30
+  _barrierTimeoutSeconds: 60
+--- !u!114 &1680343921
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1680343622}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 3747edd9a2c53f7e37e3f09c7fad75b4, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: PurrNet.PlayModeTests::NetworkReflectionOwnershipScenario
+  _spawnTimeoutSeconds: 15
+  _callTimeoutSeconds: 15
+  _settleSeconds: 0.75
+  _despawnTimeoutSeconds: 30
+  _barrierTimeoutSeconds: 60
+--- !u!114 &1680343922
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1680343622}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1e07a2ae8e91dca468c21cfc12756ea3, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: PurrNet.PlayModeTests::NetworkAudioSourceLateObserverScenario
+  _spawnTimeoutSeconds: 15
+  _syncTimeoutSeconds: 15
+  _despawnTimeoutSeconds: 30
+  _barrierTimeoutSeconds: 60
+--- !u!114 &1680343923
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1680343622}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 341be9fee92fe328c8f813c60444bfac, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: PurrNet.PlayModeTests::SceneVisibilityChangeScenario
+  _sceneTimeoutSeconds: 30
+  _settleSeconds: 0.75
+  _barrierTimeoutSeconds: 60
 --- !u!4 &1680343623
 Transform:
   m_ObjectHideFlags: 0
