@@ -117,7 +117,7 @@ Public Member Functions</h2></td></tr>
 bool&#160;</td><td class="memItemRight" valign="bottom"><b>TryGetSceneState</b> (<a class="el" href="structPurrNet_1_1SceneID.html">SceneID</a> sceneID, out <a class="el" href="structPurrNet_1_1Modules_1_1SceneState.html">SceneState</a> state)</td></tr>
 <tr class="separator:a2da10ed99942eb4fee7090a1738eba13"><td class="memSeparator" colspan="2">&#160;</td></tr>
 <tr class="memitem:a8e41cea5176b89f712ea020c40591512"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="classPurrNet_1_1Modules_1_1ScenesModule.html#a8e41cea5176b89f712ea020c40591512">UpdateSceneVisibility</a> (<a class="el" href="structPurrNet_1_1SceneID.html">SceneID</a> scene, bool isPublic)</td></tr>
-<tr class="memdesc:a8e41cea5176b89f712ea020c40591512"><td class="mdescLeft">&#160;</td><td class="mdescRight">Used to modify whether the given scene is public or not   <a href="classPurrNet_1_1Modules_1_1ScenesModule.html#a8e41cea5176b89f712ea020c40591512">More...</a><br /></td></tr>
+<tr class="memdesc:a8e41cea5176b89f712ea020c40591512"><td class="mdescLeft">&#160;</td><td class="mdescRight">Changes whether the given scene is public. Server only. A scene made public is loaded by every connected player, and by those who join later. A scene made private keeps the players it has, and players who join later don't get it.   <a href="classPurrNet_1_1Modules_1_1ScenesModule.html#a8e41cea5176b89f712ea020c40591512">More...</a><br /></td></tr>
 <tr class="separator:a8e41cea5176b89f712ea020c40591512"><td class="memSeparator" colspan="2">&#160;</td></tr>
 <tr class="memitem:a581e8224891cd7b6f657149afc2b9a9d"><td class="memItemLeft" align="right" valign="top"><a id="a581e8224891cd7b6f657149afc2b9a9d" name="a581e8224891cd7b6f657149afc2b9a9d"></a>
 void&#160;</td><td class="memItemRight" valign="bottom"><b>OnConnectionState</b> (ConnectionState state, bool asServer)</td></tr>
@@ -795,7 +795,7 @@ OnSceneVisibilityEvent&#160;</td><td class="memItemRight" valign="bottom"><b>onS
       </table>
 </div><div class="memdoc">
 
-<p>Used to modify whether the given scene is public or not  </p>
+<p>Changes whether the given scene is public. Server only. A scene made public is loaded by every connected player, and by those who join later. A scene made private keeps the players it has, and players who join later don't get it.  </p>
 <dl class="params"><dt>Parameters</dt><dd>
   <table class="params">
     <tr><td class="paramname">scene</td><td>The <a class="el" href="structPurrNet_1_1SceneID.html">SceneID</a> of the scene to modify</td></tr>
