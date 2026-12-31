@@ -8,6 +8,7 @@ namespace PurrNet
     {
         public readonly string name;
         public readonly ReflectionRPCType rpcType;
+        public readonly bool requireOwnership;
         readonly MethodInfo _method;
 
         public ReflectedMethod(UnityEngine.Object target, ReflectionMethodData data)
@@ -15,6 +16,7 @@ namespace PurrNet
             var type = target.GetType();
             name = data.name;
             rpcType = data.rpcType;
+            requireOwnership = data.requireOwnership;
             _method = data.GetMethod(type);
 
             if (_method == null)

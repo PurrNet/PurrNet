@@ -61,6 +61,12 @@ namespace PurrNet
 
                 var method = _reflectedMethods[i];
 
+                if (!isServer && !MayCallMethod(i, localPlayer))
+                {
+                    PurrLogger.LogError($"Trying to call '{methodName}' on '{name}' without ownership.", this);
+                    return true;
+                }
+
                 switch (method.rpcType)
                 {
                     case ReflectionRPCType.ServerRpc:
@@ -86,16 +92,35 @@ namespace PurrNet
                 MethodForwardToServerThenBroadcast(methodIndex, args);
         }
 
+        // Each method says for itself whether it needs ownership, so both RPCs check it here.
         [ServerRpc(requireOwnership: false)]
-        private void MethodForwardToServer(int methodIndex, object[] args)
+        private void MethodForwardToServer(int methodIndex, object[] args, RPCInfo info = default)
         {
-            ExecuteMethodLocally(methodIndex, args);
+            if (MayCallMethod(methodIndex, info.sender))
+                ExecuteMethodLocally(methodIndex, args);
         }
 
         [ServerRpc(requireOwnership: false)]
-        private void MethodForwardToServerThenBroadcast(int methodIndex, object[] args)
+        private void MethodForwardToServerThenBroadcast(int methodIndex, object[] args, RPCInfo info = default)
         {
-            MethodBroadcastToObservers(methodIndex, args);
+            if (MayCallMethod(methodIndex, info.sender))
+                MethodBroadcastToObservers(methodIndex, args);
+        }
+
+        private bool MayCallMethod(int methodIndex, PlayerID? player)
+        {
+            // ExecuteMethodLocally reports an index that doesn't exist
+            if (_reflectedMethods == null || methodIndex < 0 || methodIndex >= _reflectedMethods.Length)
+                return true;
+
+            if (!_reflectedMethods[methodIndex].requireOwnership)
+                return true;
+
+            if (player.HasValue && player == owner)
+                return true;
+
+            var rules = networkManager.networkRules;
+            return rules && rules.ShouldIgnoreRequireOwner();
         }
 
         [ObserversRpc(runLocally: true)]

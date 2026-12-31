@@ -33,6 +33,9 @@ namespace PurrNet.Editor
             _ownerAuth = serializedObject.FindProperty("_ownerAuth");
         }
 
+        static readonly GUIContent _requireOwnershipLabel = new GUIContent("Require Ownership",
+            "Only the owner of the object, or the server, may call this method. Off: every player may.");
+
         static readonly List<ReflectionData> _validFieldNames = new List<ReflectionData>();
         static readonly List<ReflectionMethodData> _validMethodNames = new List<ReflectionMethodData>();
 
@@ -422,6 +425,7 @@ namespace PurrNet.Editor
                     Undo.RecordObject(reflection, "Change method");
                     var data = _validMethodNames[newIdx];
                     data.rpcType = reflection.trackedMethods[i].rpcType;
+                    data.requireOwnership = reflection.trackedMethods[i].requireOwnership;
                     reflection.trackedMethods[i] = data;
                     EditorUtility.SetDirty(reflection);
                 }
@@ -435,6 +439,17 @@ namespace PurrNet.Editor
                     Undo.RecordObject(reflection, "Change RPC type");
                     var data = reflection.trackedMethods[i];
                     data.rpcType = newRpcType;
+                    reflection.trackedMethods[i] = data;
+                    EditorUtility.SetDirty(reflection);
+                }
+
+                var currentRequireOwnership = reflection.trackedMethods[i].requireOwnership;
+                var newRequireOwnership = GUILayout.Toggle(currentRequireOwnership, _requireOwnershipLabel, GUILayout.Width(130));
+                if (newRequireOwnership != currentRequireOwnership)
+                {
+                    Undo.RecordObject(reflection, "Change require ownership");
+                    var data = reflection.trackedMethods[i];
+                    data.requireOwnership = newRequireOwnership;
                     reflection.trackedMethods[i] = data;
                     EditorUtility.SetDirty(reflection);
                 }
