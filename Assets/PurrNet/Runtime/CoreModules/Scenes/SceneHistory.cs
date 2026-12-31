@@ -217,6 +217,34 @@ namespace PurrNet.Modules
             }
         }
 
+        /// <summary>
+        /// Keeps the load of a scene up to date for the players who get it later.
+        /// </summary>
+        internal void SetPublic(SceneID scene, bool isPublic)
+        {
+            SetPublic(_actions, scene, isPublic);
+            SetPublic(_pending, scene, isPublic);
+        }
+
+        private static void SetPublic(List<SceneAction> actions, SceneID scene, bool isPublic)
+        {
+            for (int i = 0; i < actions.Count; i++)
+            {
+                var action = actions[i];
+                switch (action.type)
+                {
+                    case SceneActionType.Load when action.loadSceneAction.sceneID == scene:
+                        action.loadSceneAction.parameters.isPublic = isPublic;
+                        actions[i] = action;
+                        break;
+                    case SceneActionType.LoadAddressable when action.loadAddressableSceneAction.sceneID == scene:
+                        action.loadAddressableSceneAction.parameters.isPublic = isPublic;
+                        actions[i] = action;
+                        break;
+                }
+            }
+        }
+
         internal void AddLoadAction(LoadSceneAction action)
         {
             _pending.Add(new SceneAction

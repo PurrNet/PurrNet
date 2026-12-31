@@ -287,12 +287,24 @@ namespace PurrNet.Modules
 
         private void OnSceneVisibilityChanged(SceneID scene, bool isPublic, bool asServer)
         {
-            if (!isPublic) return;
+            // players stay in a scene that is private from now on
+            if (!isPublic)
+                return;
 
+            for (int i = 0; i < _players.players.Count; i++)
+            {
+                var player = _players.players[i];
+
+                if (!IsPlayerInScene(player, scene))
+                    AddPlayerToScene(player, scene);
+            }
+        }
+
+        private void AddEveryPlayerToNewScene(SceneID scene, bool asServer)
+        {
             if (!_scenePlayers.TryGetValue(scene, out var playersInScene))
                 return;
 
-            // if the scene is public, add all connected players to the scene
             int connectedPlayersCount = _players.players.Count;
 
             for (int i = 0; i < connectedPlayersCount; i++)
@@ -508,7 +520,8 @@ namespace PurrNet.Modules
             _scenePlayers.Add(scene, new List<PlayerID>());
             _sceneLoadedPlayers.Add(scene, new List<PlayerID>());
 
-            OnSceneVisibilityChanged(scene, state.settings.isPublic, asServer);
+            if (state.settings.isPublic)
+                AddEveryPlayerToNewScene(scene, asServer);
         }
 
         private void OnSceneUnloaded(SceneID scene, bool asServer)

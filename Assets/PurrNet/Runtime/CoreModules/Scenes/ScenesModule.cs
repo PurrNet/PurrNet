@@ -211,15 +211,17 @@ namespace PurrNet.Modules
         }
 
         /// <summary>
-        /// Used to modify whether the given scene is public or not
+        /// Changes whether the given scene is public. Server only.
+        /// A scene made public is loaded by every connected player, and by those who join later.
+        /// A scene made private keeps the players it has, and players who join later don't get it.
         /// </summary>
         /// <param name="scene">The SceneID of the scene to modify</param>
         /// <param name="isPublic">Whether the given scene should be public</param>
         public void UpdateSceneVisibility(SceneID scene, bool isPublic)
         {
-            if (_asServer)
+            if (!_asServer)
             {
-                PurrLogger.LogError("Only clients can change scene visibility; for now at least ;)");
+                PurrLogger.LogError("UpdateSceneVisibility can only be called on the server.");
                 return;
             }
 
@@ -229,8 +231,12 @@ namespace PurrNet.Modules
                 return;
             }
 
+            if (state.settings.isPublic == isPublic)
+                return;
+
             state.settings.isPublic = isPublic;
             _scenes[scene] = state;
+            _history.SetPublic(scene, isPublic);
 
             onSceneVisibilityChanged?.Invoke(scene, isPublic, _asServer);
         }
