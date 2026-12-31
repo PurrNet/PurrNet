@@ -1,3 +1,17 @@
+# [1.28.0-beta.19](https://github.com/PurrNet/PurrNet/compare/v1.28.0-beta.18...v1.28.0-beta.19) (2026-12-31)
+
+
+### Bug Fixes
+
+* clients can't teleport a Network Rigidbody they don't own when the rules require ownership ([0c0e19a](https://github.com/PurrNet/PurrNet/commit/0c0e19a01b801613c6e97685623559da978fbee0))
+* late joiners get the state of a Network Audio Source its owner controls ([b00bde0](https://github.com/PurrNet/PurrNet/commit/b00bde0013f3315441aa89afed137fb544065b8e))
+* the server can change whether a loaded scene is public ([ec8782d](https://github.com/PurrNet/PurrNet/commit/ec8782dfa3b387736b8ea9bccbe28caf57730b9c))
+
+
+### Features
+
+* Network Reflection methods can require ownership ([489aa44](https://github.com/PurrNet/PurrNet/commit/489aa445618b6b185d7219a1c1942486a7ac1bba))
+
 # [1.28.0-beta.18](https://github.com/PurrNet/PurrNet/compare/v1.28.0-beta.17...v1.28.0-beta.18) (2026-12-30)
 
 
