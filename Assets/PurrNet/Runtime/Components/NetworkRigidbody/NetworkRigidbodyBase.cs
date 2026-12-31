@@ -2232,7 +2232,8 @@ namespace PurrNet
         /// <summary>
         /// Instantly teleports the local rigidbody to a new position and rotation, zeroing its
         /// linear and angular velocity, clearing the interpolation buffer, and syncing the teleport.
-        /// A non-controller also forwards a teleport request to the controller. Use this for respawns, portals,
+        /// The server can teleport every body. A client that doesn't control the body asks the server, which
+        /// needs ownership unless the network rules ignore it. Use this for respawns, portals,
         /// or any instant repositioning. For regular physics movement, use position/rotation
         /// setters, MovePosition/MoveRotation, or AddForce instead.
         /// </summary>
@@ -2240,6 +2241,13 @@ namespace PurrNet
         {
             if (!hasBody)
                 return;
+
+            if (!MayTeleport())
+            {
+                PurrLogger.LogError(
+                    $"Trying to teleport '{name}' without ownership. Call TeleportTo on its owner or on the server.", this);
+                return;
+            }
 
             ApplyLocalTeleport(position, rotation);
 
@@ -2251,8 +2259,24 @@ namespace PurrNet
             else if (isActiveAndEnabled)
             {
                 WorldToWire(position, out var wirePos, out var wireAbs, out var wireFrame);
-                RequestTeleport(wirePos, wireAbs, wireFrame, rotation);
+
+                if (isServer)
+                    HandleTeleportRequest(wirePos, wireAbs, wireFrame, rotation);
+                else RequestTeleport(wirePos, wireAbs, wireFrame, rotation);
             }
+        }
+
+        /// <summary>
+        /// Whether the server would refuse a teleport from here. Moving the body anyway would leave it in the
+        /// wrong place on this machine only: a body at rest gets no new state that corrects it.
+        /// </summary>
+        private bool MayTeleport()
+        {
+            if (!isSpawned || isServer || isOwner)
+                return true;
+
+            var rules = networkManager.networkRules;
+            return rules && rules.ShouldIgnoreRequireOwner();
         }
 
         /// <summary>
@@ -2666,8 +2690,13 @@ namespace PurrNet
             ApplySettings(in data);
         }
 
-        [ServerRpc(requireOwnership: false, deltaPacked: true)]
+        [ServerRpc(deltaPacked: true)]
         private void RequestTeleport(CompressedVector3 position, double3 absolutePosition, RigidbodyPositionFrame frame, PackedQuaternion rotation)
+        {
+            HandleTeleportRequest(position, absolutePosition, frame, rotation);
+        }
+
+        private void HandleTeleportRequest(CompressedVector3 position, double3 absolutePosition, RigidbodyPositionFrame frame, PackedQuaternion rotation)
         {
             if (_ownerAuth && owner.HasValue)
             {
