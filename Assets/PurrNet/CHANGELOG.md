@@ -1,3 +1,10 @@
+# [1.28.0-beta.20](https://github.com/PurrNet/PurrNet/compare/v1.28.0-beta.19...v1.28.0-beta.20) (2027-01-01)
+
+
+### Features
+
+* PurrTransport hosts on the relay that has the room, so a busy region can use relays with an address of their own ([dbfc94c](https://github.com/PurrNet/PurrNet/commit/dbfc94c896031d029937812b103accb53f7fde94))
+
 # [1.28.0-beta.19](https://github.com/PurrNet/PurrNet/compare/v1.28.0-beta.18...v1.28.0-beta.19) (2026-12-31)
 
 
