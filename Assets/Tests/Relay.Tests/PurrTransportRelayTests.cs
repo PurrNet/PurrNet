@@ -180,6 +180,7 @@ namespace PurrNet.Relay.Tests
         {
             _room = "relay-test-" + Guid.NewGuid().ToString("N");
             _discovery.Forget();
+            _discovery.namesRoomHost = false;
         }
 
         [UnityTearDown]
@@ -315,6 +316,27 @@ namespace PurrNet.Relay.Tests
 
             Assert.AreEqual(32, host.transport.roomName.Length, "the host makes up its room");
             Assert.AreEqual(host.transport.roomName, client.transport.roomName, "the client is told which room that is");
+        }
+
+        [UnityTest]
+        public IEnumerator AHostGoesToTheRelayThatHasItsRoom()
+        {
+            _discovery.namesRoomHost = true;
+            var host = Create(true);
+            var client = Create(false);
+            host.transport.masterServer = client.transport.masterServer = LocalDiscoveryBalancer.url;
+            // Nothing is at the region's address: only the room's own host leads anywhere.
+            host.transport.SetServer(new RelayServer { region = "local", host = "relay.invalid" });
+
+            yield return StartHost(host);
+            Assert.AreEqual("relay.invalid", host.transport.host, "the region keeps its address, for the next room");
+            yield return StartClient(host, client);
+
+            var sent = Payload(64, 3);
+            host.transport.SendToClient(host.connected[0], new ByteData(sent, 0, sent.Length), Channel.ReliableOrdered);
+            yield return Pump(() => client.received.Count > 0);
+            Assert.AreEqual(1, client.received.Count, "nothing came over the relay");
+            CollectionAssert.AreEqual(sent, client.received[0].data);
         }
 
         [UnityTest]

@@ -1167,6 +1167,8 @@ namespace PurrNet.Transports
         // The relay has the room this transport is starting to host, so its own client can ask to join it.
         private bool _hostRoomOpen;
         private string hostJoinKey => $"{_host}|{_roomName}|{projectKey}";
+        // The region's address, unless the relay that has the room said its own.
+        private string hostRelayAddress => string.IsNullOrEmpty(_hostJoinInfo.host) ? _host : _hostJoinInfo.host;
         readonly TcpConfig _tcpConfig = new(noDelay: true, sendTimeout: 0, receiveTimeout: 0);
 
         [StripInClientOnlyBuild]
@@ -1748,7 +1750,10 @@ namespace PurrNet.Transports
 
                         _udpServer.NatPunchEnabled = attemptDirectConnection;
                         _udpServer.StartInManualMode(0);
-                        var addresses = await (addressing ?? Dns.GetHostAddressesAsync(_host));
+                        var relayAddress = hostRelayAddress;
+                        var addresses = await (addressing != null && relayAddress == _host
+                            ? addressing
+                            : Dns.GetHostAddressesAsync(relayAddress));
                         if (token.IsCancellationRequested)
                             return;
                         var ipv4 = addresses.FirstOrDefault(ip => ip.AddressFamily == AddressFamily.InterNetwork)
@@ -1768,7 +1773,7 @@ namespace PurrNet.Transports
                         var builder = new UriBuilder
                         {
                             Scheme = _hostJoinInfo.ssl ? "wss" : "ws",
-                            Host = _host,
+                            Host = hostRelayAddress,
                             Port = _hostJoinInfo.port,
                             Query = string.Empty,
                             Path = string.Empty
@@ -1957,7 +1962,7 @@ namespace PurrNet.Transports
                     _udpClient.StartInManualMode(0);
 
                     // The host has just looked its relay up.
-                    var addresses = _ownHostClient && _clientJoinInfo.host == _host && _relayUdpEndPoint != null
+                    var addresses = _ownHostClient && _clientJoinInfo.host == hostRelayAddress && _relayUdpEndPoint != null
                         ? new[] { _relayUdpEndPoint.Address }
                         : await Dns.GetHostAddressesAsync(_clientJoinInfo.host);
                     if (token.IsCancellationRequested)

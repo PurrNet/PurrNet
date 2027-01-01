@@ -35,6 +35,9 @@ namespace PurrNet.Relay.Tests
         public int farMilliseconds = 400;
         int _pings;
 
+        /// <summary>Name the room's own host in the answer to a game that asks for it, as the hosted balancer does.</summary>
+        public bool namesRoomHost;
+
         /// <summary>How many pings the regions were sent.</summary>
         public int pings => Volatile.Read(ref _pings);
 
@@ -160,7 +163,11 @@ namespace PurrNet.Relay.Tests
             }
 
             using var forwarded = Send(request.Url.PathAndQuery.TrimStart('/'), request.Headers);
-            Reply(context, (int)forwarded.StatusCode, forwarded.Content.ReadAsStringAsync().GetAwaiter().GetResult());
+            string answer = forwarded.Content.ReadAsStringAsync().GetAwaiter().GetResult();
+            if (namesRoomHost && path == "/allocate_ws" && forwarded.IsSuccessStatusCode &&
+                (request.Headers["Accept"] ?? "").Contains("application/vnd.purrnet.relay-host+json"))
+                answer = "{\"host\":\"127.0.0.1\"," + answer.Substring(answer.IndexOf('{') + 1);
+            Reply(context, (int)forwarded.StatusCode, answer);
         }
 
         bool Exists(string room)

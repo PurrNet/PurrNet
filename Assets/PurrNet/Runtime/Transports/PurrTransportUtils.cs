@@ -80,6 +80,8 @@ namespace PurrNet.Transports
     {
         public bool ssl;
         public string secret;
+        /// <summary>The address of the relay that has the room. Empty when it is the region's (<see cref="RelayServer.host"/>).</summary>
+        public string host;
         public int port;
         public string roomName;
         public RelayUsage usage;
@@ -526,7 +528,8 @@ namespace PurrNet.Transports
             var url = $"{server}allocate_ws";
 
             using var request = UnityWebRequest.Get(url);
-            request.SetRequestHeader("Accept", "application/json, application/vnd.purrnet.room-conflict+json");
+            // The last type asks for the room's own host: a busy region has relays with an address of their own.
+            request.SetRequestHeader("Accept", "application/json, application/vnd.purrnet.room-conflict+json, application/vnd.purrnet.relay-host+json");
             request.useHttpContinue = false;
             request.SetRequestHeader("Cache-Control", "no-cache");
             request.SetRequestHeader("region", region);
