@@ -20,13 +20,14 @@ var searchData=
   ['hierarchyhistory_17',['HierarchyHistory',['../classPurrNet_1_1Modules_1_1HierarchyHistory.html',1,'PurrNet::Modules']]],
   ['hierarchypool_18',['HierarchyPool',['../classPurrNet_1_1Modules_1_1HierarchyPool.html',1,'PurrNet::Modules']]],
   ['hierarchyv2_19',['HierarchyV2',['../classPurrNet_1_1Modules_1_1HierarchyV2.html',1,'PurrNet::Modules']]],
-  ['hostconnectionprotocol_20',['hostConnectionProtocol',['../classPurrNet_1_1Transports_1_1PurrTransport.html#a5309ed8104536227fd533d88e1313782',1,'PurrNet::Transports::PurrTransport']]],
-  ['hostjoininfo_21',['HostJoinInfo',['../structPurrNet_1_1Transports_1_1HostJoinInfo.html',1,'PurrNet::Transports']]],
-  ['hostlinkdescription_22',['hostLinkDescription',['../classPurrNet_1_1Transports_1_1PurrTransport.html#ac028086c22f5dd8adaed9c8bb9f3b3c8',1,'PurrNet::Transports::PurrTransport']]],
-  ['hostmigrationpendingplayers_23',['hostMigrationPendingPlayers',['../classPurrNet_1_1NetworkManager.html#ade74bc978c78289bc862e41c865009ad',1,'PurrNet::NetworkManager']]],
-  ['hostmigrationrejointimeout_24',['hostMigrationRejoinTimeout',['../classPurrNet_1_1NetworkManager.html#aae86f49791771fb5770c3b7f6d1da518',1,'PurrNet::NetworkManager']]],
-  ['hostmigrationrules_25',['HostMigrationRules',['../structPurrNet_1_1HostMigrationRules.html',1,'PurrNet']]],
-  ['hostmigrationtimeout_26',['hostMigrationTimeout',['../classPurrNet_1_1NetworkManager.html#a2fa2c221a4ccb4d9b718c5ea9fe4b11a',1,'PurrNet::NetworkManager']]],
-  ['hostrelayroundtriptime_27',['hostRelayRoundTripTime',['../classPurrNet_1_1Transports_1_1PurrTransport.html#a83744f36d9067b63a463048692a16994',1,'PurrNet::Transports::PurrTransport']]],
-  ['hostuseswebrtc_28',['hostUsesWebRtc',['../classPurrNet_1_1Transports_1_1PurrTransport.html#a0e02385dd506d2bd419bb8c1d065f4b8',1,'PurrNet::Transports::PurrTransport']]]
+  ['host_20',['host',['../structPurrNet_1_1Transports_1_1HostJoinInfo.html#a6a6d43a447b41e1227b232b433a46a22',1,'PurrNet::Transports::HostJoinInfo']]],
+  ['hostconnectionprotocol_21',['hostConnectionProtocol',['../classPurrNet_1_1Transports_1_1PurrTransport.html#a5309ed8104536227fd533d88e1313782',1,'PurrNet::Transports::PurrTransport']]],
+  ['hostjoininfo_22',['HostJoinInfo',['../structPurrNet_1_1Transports_1_1HostJoinInfo.html',1,'PurrNet::Transports']]],
+  ['hostlinkdescription_23',['hostLinkDescription',['../classPurrNet_1_1Transports_1_1PurrTransport.html#ac028086c22f5dd8adaed9c8bb9f3b3c8',1,'PurrNet::Transports::PurrTransport']]],
+  ['hostmigrationpendingplayers_24',['hostMigrationPendingPlayers',['../classPurrNet_1_1NetworkManager.html#ade74bc978c78289bc862e41c865009ad',1,'PurrNet::NetworkManager']]],
+  ['hostmigrationrejointimeout_25',['hostMigrationRejoinTimeout',['../classPurrNet_1_1NetworkManager.html#aae86f49791771fb5770c3b7f6d1da518',1,'PurrNet::NetworkManager']]],
+  ['hostmigrationrules_26',['HostMigrationRules',['../structPurrNet_1_1HostMigrationRules.html',1,'PurrNet']]],
+  ['hostmigrationtimeout_27',['hostMigrationTimeout',['../classPurrNet_1_1NetworkManager.html#a2fa2c221a4ccb4d9b718c5ea9fe4b11a',1,'PurrNet::NetworkManager']]],
+  ['hostrelayroundtriptime_28',['hostRelayRoundTripTime',['../classPurrNet_1_1Transports_1_1PurrTransport.html#a83744f36d9067b63a463048692a16994',1,'PurrNet::Transports::PurrTransport']]],
+  ['hostuseswebrtc_29',['hostUsesWebRtc',['../classPurrNet_1_1Transports_1_1PurrTransport.html#a0e02385dd506d2bd419bb8c1d065f4b8',1,'PurrNet::Transports::PurrTransport']]]
 ];
